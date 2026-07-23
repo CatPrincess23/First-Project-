@@ -98,5 +98,5 @@ app.delete("/api/world/:id", (req, res) => {
 });
 
 app.listen(port, () => {
-  console.log(`Mock API server listening on port ${port}`);
+  process.stdout.write(`Mock API server listening on port ${port}\n`);
 });

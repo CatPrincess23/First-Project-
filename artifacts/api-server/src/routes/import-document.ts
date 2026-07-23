@@ -42,7 +42,7 @@ router.post("/", upload.single("file"), async (req, res) => {
 
     res.json({ text, title });
   } catch (err) {
-    console.error("Import error:", err);
+    req.log.error({ err }, "Import error");
     res.status(500).json({ error: "Failed to parse file" });
   }
 });

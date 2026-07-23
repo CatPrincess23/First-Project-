@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import type { RequestHandler, Response } from "express";
+import { logger } from "../lib/logger";
 
 const isProd = process.env.NODE_ENV === "production";
 
@@ -11,7 +12,7 @@ const GUEST_COOKIE_MAX_AGE = 365 * 24 * 60 * 60 * 1000; // ~1 year
 const GUEST_ID_SECRET =
   process.env.GUEST_ID_SECRET ?? (() => {
     const generated = crypto.randomBytes(32).toString("hex");
-    console.warn(
+    logger.warn(
       "[identity] GUEST_ID_SECRET not set — generated a random one. " +
       "Guest cookies will be invalidated on server restart. Set GUEST_ID_SECRET for persistence."
     );

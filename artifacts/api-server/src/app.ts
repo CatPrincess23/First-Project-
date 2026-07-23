@@ -58,8 +58,10 @@ app.use(
           "https://*.clerk.accounts.dev",
           "https://*.clerk.com",
         ],
-        styleSrc: ["'self'", "'unsafe-inline'"],
-        fontSrc: ["'self'", "data:"],
+        // Google Fonts: stylesheet loads from googleapis, font files from gstatic
+        fontSrc: ["'self'", "data:", "https://fonts.gstatic.com"],
+        styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com"],
+        // Three.js / GSAP use blob: workers for offscreen rendering
         workerSrc: ["'self'", "blob:"],
       },
     },

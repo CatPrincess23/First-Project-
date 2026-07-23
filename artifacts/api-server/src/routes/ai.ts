@@ -761,16 +761,16 @@ Return a single detailed image generation prompt (2-3 sentences) describing this
       const data = gen.data?.[0];
       if (data?.b64_json) {
         imgResult = { b64_json: data.b64_json, mime: "image/png" };
-        console.log("[image] Success with", imgModel);
+        logger.info({ imgModel }, "[image] success");
         break;
       }
       if (data?.url) {
         imgResult = { b64_json: data.url, mime: "image/png" };
-        console.log("[image] Success with", imgModel, "(url)");
+        logger.info({ imgModel }, "[image] success (url)");
         break;
       }
     } catch (imgErr: any) {
-      console.log("[image]", imgModel, "failed:", imgErr.message);
+      logger.warn({ imgModel, err: (imgErr as Error).message }, "[image] model failed");
     }
   }
 
