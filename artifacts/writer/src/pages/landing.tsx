@@ -323,7 +323,7 @@ export default function LandingPage() {
 
       {/* ── 2. STATEMENT ── */}
       <section
-        className="py-40 sm:py-56 overflow-hidden border-t"
+        className="py-24 sm:py-32 overflow-hidden border-t"
         style={{
           borderColor: "rgba(120,53,15,0.30)",
           background: `
