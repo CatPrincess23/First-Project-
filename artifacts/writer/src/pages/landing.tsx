@@ -211,16 +211,20 @@ export default function LandingPage() {
       );
 
       if (parallaxTextRef.current) {
-        gsap.to(parallaxTextRef.current, {
-          scrollTrigger: {
-            trigger: parallaxTextRef.current,
-            start: "top bottom",
-            end: "bottom top",
-            scrub: 1,
-          },
-          x: "-20vw",
-          ease: "none",
-        });
+        // Gentle horizontal drift — only ±4vw so text stays fully readable
+        gsap.fromTo(parallaxTextRef.current,
+          { x: "4vw" },
+          {
+            x: "-4vw",
+            ease: "none",
+            scrollTrigger: {
+              trigger: parallaxTextRef.current,
+              start: "top bottom",
+              end: "bottom top",
+              scrub: 1,
+            },
+          }
+        );
       }
 
       gsap.fromTo(
@@ -302,14 +306,14 @@ export default function LandingPage() {
       </section>
 
       {/* ── 2. PARALLAX TEXT ── */}
-      <section className="py-24 sm:py-32 overflow-hidden border-t border-border/50" style={{ background: "linear-gradient(135deg, hsl(260 40% 8%) 0%, hsl(220 30% 10%) 100%)" }}>
-        <div className="px-6 w-full whitespace-nowrap">
+      <section className="py-24 sm:py-32 overflow-hidden border-t border-white/5" style={{ background: "linear-gradient(135deg, hsl(260 40% 8%) 0%, hsl(220 30% 10%) 100%)" }}>
+        <div className="px-8 sm:px-16 w-full">
           <h2
             ref={parallaxTextRef}
-            className="text-[12vw] font-serif font-bold tracking-tighter"
+            className="font-serif font-bold tracking-tight leading-tight"
             style={{
-              transform: "translateX(20vw)",
-              background: "linear-gradient(90deg, rgba(168,85,247,0.18) 0%, rgba(244,114,182,0.18) 50%, rgba(56,189,248,0.18) 100%)",
+              fontSize: "clamp(2rem, 5.5vw, 5rem)",
+              background: "linear-gradient(90deg, rgba(192,132,252,0.85) 0%, rgba(244,114,182,0.85) 50%, rgba(103,232,249,0.85) 100%)",
               WebkitBackgroundClip: "text",
               WebkitTextFillColor: "transparent",
               backgroundClip: "text",

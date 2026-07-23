@@ -187,7 +187,7 @@ export default function Documents() {
             <div className="h-16 flex items-center gap-3 px-4 border-b shrink-0">
               <img src="/favicon.svg" alt="Whimsical Writer" className="w-8 h-8 shrink-0" />
               <div className="min-w-0">
-                <div className="font-serif font-semibold text-base leading-tight tracking-tight bg-gradient-to-r from-indigo-400 via-purple-400 to-pink-400 bg-clip-text text-transparent">Whimsical Writer</div>
+                <div className="font-serif font-semibold text-base leading-tight tracking-tight bg-gradient-to-r from-purple-400 via-pink-400 to-pink-300 bg-clip-text text-transparent">Whimsical Writer</div>
                 {isPro && <div className="text-[10px] text-primary font-bold uppercase tracking-wider">Pro</div>}
               </div>
             </div>
@@ -236,7 +236,7 @@ export default function Documents() {
           <img src="/favicon.svg" alt="Whimsical Writer" className="w-8 h-8 shrink-0" />
           {!sidebarCollapsed && (
             <div className="min-w-0">
-              <div className="font-serif font-semibold text-base leading-tight tracking-tight bg-gradient-to-r from-indigo-400 via-purple-400 to-pink-400 bg-clip-text text-transparent">Whimsical Writer</div>
+              <div className="font-serif font-semibold text-base leading-tight tracking-tight bg-gradient-to-r from-purple-400 via-pink-400 to-pink-300 bg-clip-text text-transparent">Whimsical Writer</div>
               {isPro && <div className="text-[10px] text-primary font-bold uppercase tracking-wider">Pro</div>}
             </div>
           )}
@@ -282,7 +282,7 @@ export default function Documents() {
           {!sidebarCollapsed && !isPro && (
             <button
               onClick={() => {}} 
-              className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs text-amber-600 dark:text-amber-400 bg-amber-500/10 hover:bg-amber-500/20 transition-colors mb-2"
+              className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs text-purple-600 dark:text-purple-400 bg-purple-500/10 hover:bg-purple-500/20 transition-colors mb-2"
             >
               <Crown className="w-3.5 h-3.5 shrink-0" />
               <span className="font-medium">Upgrade to Pro</span>
@@ -317,7 +317,7 @@ export default function Documents() {
         {activeView === "home" && (
           <div className="p-6 md:p-8 space-y-8">
             {/* Hero */}
-            <div id="tour-home-hero" className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-indigo-600 via-purple-600 to-indigo-700 p-8 md:p-10 text-white">
+            <div id="tour-home-hero" className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#a855f7] to-[#ec4899] p-8 md:p-10 text-white">
               <div className="relative z-10">
                 <div className="flex items-center gap-4 mb-4">
                   <div className="w-14 h-14 rounded-xl bg-white/20 backdrop-blur p-0.5 shadow-lg">
@@ -325,11 +325,11 @@ export default function Documents() {
                   </div>
                   <div>
                     <h1 className="text-3xl font-serif font-bold">Welcome to Whimsical Writer</h1>
-                    <p className="text-indigo-200 dark:text-indigo-100 text-sm mt-1">Your AI-powered creative writing companion</p>
+                    <p className="text-pink-100/90 text-sm mt-1">Your AI-powered creative writing companion</p>
                   </div>
                 </div>
                 <div className="flex flex-wrap gap-3 mt-6">
-                  <Button onClick={handleCreateDocument} disabled={createDoc.isPending} className="bg-white dark:bg-gray-800 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-50 dark:hover:bg-gray-700 gap-2 shadow-lg" size="sm">
+                  <Button onClick={handleCreateDocument} disabled={createDoc.isPending} className="bg-white dark:bg-gray-800 text-purple-700 dark:text-purple-300 hover:bg-purple-50 dark:hover:bg-gray-700 gap-2 shadow-lg" size="sm">
                     {createDoc.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
                     New Document
                   </Button>
@@ -347,7 +347,7 @@ export default function Documents() {
             {/* Stats Overview */}
             {!isLoadingStats && stats && (stats.totalDocuments ?? 0) > 0 && (
               <div id="tour-home-stats" className="grid grid-cols-3 gap-4">
-                <Card className="shadow-sm border-indigo-500/10">
+                <Card className="shadow-sm border-purple-500/10">
                   <CardHeader className="pb-2 px-4 pt-4">
                     <CardDescription className="text-xs uppercase tracking-wide flex items-center gap-1">
                       <FileText className="w-3 h-3" /> Documents
@@ -355,7 +355,7 @@ export default function Documents() {
                     <CardTitle className="text-3xl font-serif mt-1">{(stats.totalDocuments ?? 0).toLocaleString()}</CardTitle>
                   </CardHeader>
                 </Card>
-                <Card className="shadow-sm border-indigo-500/10">
+                <Card className="shadow-sm border-purple-500/10">
                   <CardHeader className="pb-2 px-4 pt-4">
                     <CardDescription className="text-xs uppercase tracking-wide flex items-center gap-1">
                       <FileText className="w-3 h-3" /> Words Written
@@ -363,7 +363,7 @@ export default function Documents() {
                     <CardTitle className="text-3xl font-serif mt-1">{(stats.totalWords ?? 0).toLocaleString()}</CardTitle>
                   </CardHeader>
                 </Card>
-                <Card className="shadow-sm border-indigo-500/10">
+                <Card className="shadow-sm border-purple-500/10">
                   <CardHeader className="pb-2 px-4 pt-4">
                     <CardDescription className="text-xs uppercase tracking-wide flex items-center gap-1">
                       <Zap className="w-3 h-3" /> AI Tokens Today
@@ -375,7 +375,7 @@ export default function Documents() {
                         <span>{Math.min(100, Math.round(((usage?.today.totalTokens ?? 0) / (usage?.dailyLimit ?? 100000)) * 100))}%</span>
                       </div>
                       <div className="h-1.5 rounded-full bg-muted overflow-hidden">
-                        <div className="h-full bg-gradient-to-r from-indigo-500 to-purple-500 transition-all" style={{ width: `${Math.min(100, ((usage?.today.totalTokens ?? 0) / (usage?.dailyLimit ?? 100000)) * 100)}%` }} />
+                        <div className="h-full bg-gradient-to-r from-purple-500 to-pink-500 transition-all" style={{ width: `${Math.min(100, ((usage?.today.totalTokens ?? 0) / (usage?.dailyLimit ?? 100000)) * 100)}%` }} />
                       </div>
                     </div>
                   </CardHeader>
@@ -389,8 +389,8 @@ export default function Documents() {
                 onClick={() => setActiveView("world")}>
                 <CardHeader className="pb-3">
                   <div className="flex items-center gap-3">
-                    <div className="p-2.5 rounded-xl bg-emerald-500/10 group-hover:bg-emerald-500/20 transition-colors">
-                      <Globe className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
+                    <div className="p-2.5 rounded-xl bg-purple-500/10 group-hover:bg-purple-500/20 transition-colors">
+                      <Globe className="w-5 h-5 text-purple-600 dark:text-purple-400" />
                     </div>
                     <div>
                       <CardTitle className="text-base">World Building</CardTitle>
@@ -435,8 +435,8 @@ export default function Documents() {
                 onClick={() => setActiveView("stats")}>
                 <CardHeader className="pb-3">
                   <div className="flex items-center gap-3">
-                    <div className="p-2.5 rounded-xl bg-amber-500/10 group-hover:bg-amber-500/20 transition-colors">
-                      <Target className="w-5 h-5 text-amber-600 dark:text-amber-400" />
+                    <div className="p-2.5 rounded-xl bg-purple-500/10 group-hover:bg-purple-500/20 transition-colors">
+                      <Target className="w-5 h-5 text-purple-600 dark:text-purple-400" />
                     </div>
                     <div>
                       <CardTitle className="text-base">Writing Stats</CardTitle>
@@ -511,7 +511,7 @@ export default function Documents() {
               <p className="text-muted-foreground text-sm mt-1">Your manuscripts, chapters, and notes.</p>
             </div>
 
-            <Card className="shadow-sm border-indigo-500/10">
+            <Card className="shadow-sm border-purple-500/10">
               <CardHeader className="pb-3 px-4 pt-4">
                 <CardDescription className="text-xs uppercase tracking-wide flex items-center gap-1">
                   <Zap className="w-3 h-3" /> AI Tokens Today
@@ -528,7 +528,7 @@ export default function Documents() {
                     <span>{Math.min(100, Math.round(((usage?.today.totalTokens ?? 0) / (usage?.dailyLimit ?? 100000)) * 100))}%</span>
                   </div>
                   <div className="h-1.5 rounded-full bg-muted overflow-hidden">
-                    <div className="h-full bg-gradient-to-r from-indigo-500 to-purple-500 transition-all" style={{ width: `${Math.min(100, ((usage?.today.totalTokens ?? 0) / (usage?.dailyLimit ?? 100000)) * 100)}%` }} />
+                    <div className="h-full bg-gradient-to-r from-purple-500 to-pink-500 transition-all" style={{ width: `${Math.min(100, ((usage?.today.totalTokens ?? 0) / (usage?.dailyLimit ?? 100000)) * 100)}%` }} />
                   </div>
                 </div>
               </CardHeader>
@@ -703,10 +703,10 @@ export default function Documents() {
             </div>
 
             {!isPro && (
-              <Card className="border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 shadow-sm">
+              <Card className="border-purple-200 dark:border-purple-800 bg-purple-50 dark:bg-purple-950/30 shadow-sm">
                 <CardHeader>
                   <div className="flex items-center gap-3">
-                    <Crown className="w-5 h-5 text-amber-500 dark:text-amber-400" />
+                    <Crown className="w-5 h-5 text-purple-500 dark:text-purple-400" />
                     <div>
                       <CardTitle className="text-base">Unlock Pro features</CardTitle>
                       <CardDescription className="text-sm mt-0.5">Get unlimited AI requests, version history, book summarizer, prologue generator, and more.</CardDescription>
