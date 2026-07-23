@@ -322,8 +322,14 @@ export default function LandingPage() {
       </section>
 
       {/* ── 2. STATEMENT ── */}
+      <style>{`
+        @keyframes twinkle {
+          0%, 100% { opacity: var(--tw-base-op, 0.30); transform: scale(1); }
+          50%       { opacity: var(--tw-peak-op, 0.70); transform: scale(1.25); }
+        }
+      `}</style>
       <section
-        className="py-24 sm:py-32 overflow-hidden border-t"
+        className="py-14 sm:py-20 overflow-hidden border-t"
         style={{
           borderColor: "rgba(120,53,15,0.30)",
           background: `
@@ -334,28 +340,70 @@ export default function LandingPage() {
       >
         <div className="max-w-4xl mx-auto text-center px-6">
           {/* Top ornament */}
-          <div className="mb-10 text-lg tracking-[0.3em]" style={{ color: "rgba(251,191,36,0.28)" }}>
+          <div className="mb-8 text-lg tracking-[0.3em]" style={{ color: "rgba(251,191,36,0.28)" }}>
             ⸻ ✦ ⸻
           </div>
 
-          <h2
-            ref={parallaxTextRef}
-            className="font-serif font-bold italic leading-tight"
-            style={{
-              fontSize: "clamp(2.4rem, 6vw, 6rem)",
-              letterSpacing: "-0.01em",
-              background: "linear-gradient(135deg, #fbbf24 0%, #f59e0b 40%, #d97706 70%, #fbbf24 100%)",
-              WebkitBackgroundClip: "text",
-              backgroundClip: "text",
-              color: "transparent",
-              textShadow: "0 0 80px rgba(251,191,36,0.18), 0 0 160px rgba(217,119,6,0.10)",
-            }}
-          >
-            The blank page is no longer lonely.
-          </h2>
+          {/* Glitter wrapper */}
+          <div className="relative inline-block">
+            {/* Glitter dots — absolutely positioned around the heading */}
+            {[
+              { top: "-22px",  left:  "4%",   size: 14, op: 0.38, peak: 0.72, delay: "0s",    char: "✦" },
+              { top: "-14px",  left:  "27%",  size: 10, op: 0.25, peak: 0.55, delay: "0.7s",  char: "✦" },
+              { top: "-20px",  right: "7%",   size: 16, op: 0.42, peak: 0.78, delay: "1.3s",  char: "✦" },
+              { top: "18%",    left:  "-26px", size: 11, op: 0.30, peak: 0.60, delay: "0.4s", char: "✦" },
+              { top: "15%",    right: "-22px", size: 13, op: 0.35, peak: 0.65, delay: "1.8s", char: "✦" },
+              { top: "60%",    left:  "-20px", size:  9, op: 0.22, peak: 0.50, delay: "2.2s", char: "·" },
+              { top: "55%",    right: "-24px", size: 12, op: 0.28, peak: 0.58, delay: "0.9s", char: "✦" },
+              { bottom: "-18px", left: "14%", size: 10, op: 0.32, peak: 0.62, delay: "1.5s", char: "✦" },
+              { bottom: "-22px", left: "51%", size: 15, op: 0.40, peak: 0.75, delay: "0.2s", char: "✦" },
+              { bottom: "-16px", right: "11%", size: 9, op: 0.24, peak: 0.52, delay: "2.6s", char: "·" },
+              { top: "38%",    left:  "8%",   size:  8, op: 0.20, peak: 0.45, delay: "3.1s", char: "·" },
+              { top: "42%",    right: "6%",   size: 11, op: 0.26, peak: 0.54, delay: "1.1s", char: "✦" },
+            ].map((g, i) => (
+              <span
+                key={i}
+                aria-hidden="true"
+                style={{
+                  position: "absolute",
+                  top:    g.top,
+                  left:   (g as any).left,
+                  right:  (g as any).right,
+                  bottom: (g as any).bottom,
+                  fontSize: `${g.size}px`,
+                  color: "#fbbf24",
+                  pointerEvents: "none",
+                  userSelect: "none",
+                  animation: `twinkle ${2.8 + i * 0.3}s ease-in-out infinite`,
+                  animationDelay: g.delay,
+                  ["--tw-base-op" as any]: g.op,
+                  ["--tw-peak-op" as any]: g.peak,
+                  opacity: g.op,
+                }}
+              >
+                {g.char}
+              </span>
+            ))}
+
+            <h2
+              ref={parallaxTextRef}
+              className="font-serif font-bold italic leading-tight"
+              style={{
+                fontSize: "clamp(2.4rem, 6vw, 6rem)",
+                letterSpacing: "-0.01em",
+                background: "linear-gradient(135deg, #fbbf24 0%, #f59e0b 40%, #d97706 70%, #fbbf24 100%)",
+                WebkitBackgroundClip: "text",
+                backgroundClip: "text",
+                color: "transparent",
+                textShadow: "0 0 80px rgba(251,191,36,0.18), 0 0 160px rgba(217,119,6,0.10)",
+              }}
+            >
+              The blank page is no longer lonely.
+            </h2>
+          </div>
 
           {/* Bottom ornament */}
-          <div className="mt-10 text-lg tracking-[0.3em]" style={{ color: "rgba(251,191,36,0.28)" }}>
+          <div className="mt-8 text-lg tracking-[0.3em]" style={{ color: "rgba(251,191,36,0.28)" }}>
             ⸻ ✦ ⸻
           </div>
         </div>
