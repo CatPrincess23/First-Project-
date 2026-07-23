@@ -35,10 +35,10 @@ const HeroCanvas = () => {
     const colors    = new Float32Array(particleCount * 3);
     const scales    = new Float32Array(particleCount);
 
-    // Monochromatic deep violet → muted amethyst only
+    // Monochromatic deep violet → soft lavender (lighter pale end for visibility)
     const cDeep = new THREE.Color(0x2e1065);
     const cMid  = new THREE.Color(0x5b21b6);
-    const cPale = new THREE.Color(0x8b5cf6);
+    const cPale = new THREE.Color(0xc4b5fd);
 
     for (let i = 0; i < particleCount; i++) {
       const i3 = i * 3;
@@ -133,7 +133,7 @@ const HeroCanvas = () => {
     <div
       ref={containerRef}
       className="absolute inset-0 pointer-events-none z-0 overflow-hidden"
-      style={{ opacity: 0.45, mixBlendMode: "screen" }}
+      style={{ opacity: 0.60, mixBlendMode: "screen" }}
     />
   );
 };
@@ -361,7 +361,7 @@ export default function LandingPage() {
     <main
       ref={mainRef}
       className="min-h-screen overflow-x-hidden selection:bg-violet-500/20 selection:text-white"
-      style={{ background: "hsl(240 25% 5%)", color: "hsl(210 20% 96%)" }}
+      style={{ background: "hsl(240 20% 7%)", color: "hsl(210 20% 96%)" }}
     >
 
       {/* ── 1. HERO ── */}
@@ -370,8 +370,9 @@ export default function LandingPage() {
         style={{
           /* Single restrained violet bloom — no rainbow corners */
           background: `
-            radial-gradient(ellipse 75% 50% at 50% -8%, rgba(91,33,182,0.48) 0%, transparent 68%),
-            hsl(240 25% 5%)
+            radial-gradient(ellipse 80% 55% at 50% -5%, rgba(109,40,217,0.62) 0%, transparent 70%),
+            radial-gradient(ellipse 40% 30% at 85% 80%, rgba(124,58,237,0.08) 0%, transparent 60%),
+            hsl(240 20% 7%)
           `,
         }}
       >
@@ -392,8 +393,8 @@ export default function LandingPage() {
               style={{
                 background: "linear-gradient(135deg, #c4b5fd 0%, #a78bfa 50%, #ddd6fe 100%)",
                 WebkitBackgroundClip: "text",
-                WebkitTextFillColor: "transparent",
                 backgroundClip: "text",
+                color: "transparent",
               }}
             >
               mean it.
@@ -413,8 +414,8 @@ export default function LandingPage() {
             <button
               className="inline-flex items-center justify-center rounded-full px-8 h-14 text-base font-semibold text-white transition-all hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
               style={{
-                background: "linear-gradient(135deg, #5b21b6 0%, #6d28d9 100%)",
-                boxShadow: "0 4px 28px rgba(91,33,182,0.45)",
+                background: "linear-gradient(135deg, #6d28d9 0%, #7c3aed 100%)",
+                boxShadow: "0 4px 28px rgba(109,40,217,0.50)",
               }}
               onClick={() => setLocation("/sign-up")}
             >
@@ -446,10 +447,10 @@ export default function LandingPage() {
             className="font-serif font-bold tracking-tight leading-tight"
             style={{
               fontSize: "clamp(2rem, 5.5vw, 5rem)",
-              background: "linear-gradient(90deg, rgba(167,139,250,0.82) 0%, rgba(139,92,246,0.82) 60%, rgba(196,181,253,0.82) 100%)",
+              background: "linear-gradient(90deg, #a78bfa 0%, #8b5cf6 60%, #c4b5fd 100%)",
               WebkitBackgroundClip: "text",
-              WebkitTextFillColor: "transparent",
               backgroundClip: "text",
+              color: "transparent",
             }}
           >
             The blank page is no longer lonely.
@@ -467,10 +468,10 @@ export default function LandingPage() {
               <span
                 className="italic font-light"
                 style={{
-                  background: "linear-gradient(135deg, #a78bfa, #7c3aed)",
+                  background: "linear-gradient(135deg, #c4b5fd, #8b5cf6)",
                   WebkitBackgroundClip: "text",
-                  WebkitTextFillColor: "transparent",
                   backgroundClip: "text",
+                  color: "transparent",
                 }}
               >
                 not an autopilot.
@@ -555,10 +556,10 @@ export default function LandingPage() {
           Words flow better when you aren't fighting{" "}
           <span
             style={{
-              background: "linear-gradient(135deg, #a78bfa, #7c3aed)",
+              background: "linear-gradient(135deg, #c4b5fd, #8b5cf6)",
               WebkitBackgroundClip: "text",
-              WebkitTextFillColor: "transparent",
               backgroundClip: "text",
+              color: "transparent",
             }}
           >
             your tools.
