@@ -400,25 +400,6 @@ export default function LandingPage() {
                 </button>
               </div>
 
-              {/* Social proof */}
-              <div className="hero-element flex items-center gap-4 pt-2">
-                <div className="flex -space-x-2.5">
-                  {["#92400e","#b45309","#d97706","#f59e0b"].map((c, i) => (
-                    <div
-                      key={i}
-                      className="w-8 h-8 rounded-full border-2 flex items-center justify-center text-white text-[11px] font-bold"
-                      style={{ background: c, borderColor: "#0a0807" }}
-                    >
-                      {["A","M","K","J"][i]}
-                    </div>
-                  ))}
-                </div>
-                <p className="text-sm" style={{ color: "rgba(240,230,210,0.48)" }}>
-                  Loved by{" "}
-                  <span style={{ color: "rgba(253,230,138,0.78)", fontWeight: 600 }}>12,400+</span>{" "}
-                  writers worldwide
-                </p>
-              </div>
             </div>
 
             {/* ── Right: editor mockup ── */}
@@ -481,31 +462,6 @@ export default function LandingPage() {
               </ul>
             </div>
             <div className="fade-up order-1 md:order-2"><GrammarCheckMockup /></div>
-          </div>
-        </section>
-
-        {/* ── 5. STATS ── */}
-        <section className="py-4 fade-up">
-          <div className="max-w-5xl mx-auto px-6">
-            <div
-              className="grid grid-cols-3 rounded-2xl overflow-hidden"
-              style={{ border: "1px solid rgba(251,191,36,0.1)", background: "rgba(120,53,15,0.06)" }}
-            >
-              {[
-                { num: "12,400+", label: "Writers worldwide" },
-                { num: "1.4M",    label: "Words written daily" },
-                { num: "4.8 ★",   label: "Average rating" },
-              ].map((s, i) => (
-                <div
-                  key={i}
-                  className="text-center py-10 px-4"
-                  style={{ borderRight: i < 2 ? "1px solid rgba(251,191,36,0.1)" : "none" }}
-                >
-                  <div className="text-3xl sm:text-4xl font-serif font-bold mb-2" style={shinyGold}>{s.num}</div>
-                  <div className="text-xs uppercase tracking-widest font-medium" style={{ color: "rgba(240,230,210,0.38)" }}>{s.label}</div>
-                </div>
-              ))}
-            </div>
           </div>
         </section>
 
