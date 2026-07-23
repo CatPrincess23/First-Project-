@@ -397,13 +397,6 @@ export default function LandingPage() {
               </button>
             </div>
 
-            {/* Editor mockup below CTAs */}
-            <div
-              className="hero-element w-full max-w-2xl pt-8"
-              style={{ animation: "float 7s ease-in-out infinite" }}
-            >
-              <EditorMockup />
-            </div>
           </div>
 
           {/* Scroll line */}
