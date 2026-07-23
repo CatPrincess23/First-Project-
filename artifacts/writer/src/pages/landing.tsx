@@ -10,8 +10,13 @@ gsap.registerPlugin(ScrollTrigger);
 /* ─────────────────────────────────────────────────────────────
    Single black token — used everywhere
 ───────────────────────────────────────────────────────────── */
-const BG = "linear-gradient(155deg, hsl(28 25% 9%) 0%, hsl(28 18% 6%) 45%, hsl(28 22% 8%) 100%)";
-const BG_FOOTER = "hsl(28 20% 5%)";
+/* Liquid black lacquer — near-pure black base + focused specular + rim light */
+const BG = [
+  "radial-gradient(ellipse 55% 22% at 32% 3%, rgba(255,235,180,0.13) 0%, rgba(255,210,120,0.05) 55%, transparent 80%)",
+  "radial-gradient(ellipse 35% 18% at 75% 97%, rgba(160,80,5,0.07) 0%, transparent 65%)",
+  "#0a0807",
+].join(", ");
+const BG_FOOTER = "#060504";
 
 /* ─────────────────────────────────────────────────────────────
    Shiny gold gradient — shared style factory
@@ -239,7 +244,7 @@ export default function LandingPage() {
     <main
       ref={mainRef}
       className="min-h-screen overflow-x-hidden selection:bg-amber-500/25 selection:text-white"
-      style={{ background: `radial-gradient(ellipse 100% 35% at 50% 0%, rgba(180,83,9,0.10) 0%, transparent 55%), ${BG}`, color: "hsl(40 20% 92%)" }}
+      style={{ background: BG, color: "hsl(40 20% 92%)" }}
     >
       {/* Global keyframes */}
       <style>{`
