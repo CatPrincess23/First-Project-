@@ -554,26 +554,6 @@ export default function LandingPage() {
           </div>
         </section>
 
-        {/* ── 7. TESTIMONIAL — EDITORIAL PULL-QUOTE ── */}
-        <section className="py-24 sm:py-32 px-6 sm:px-16 fade-up">
-          <div className="max-w-4xl mx-auto" style={{ borderLeft: "2px solid rgba(251,191,36,0.32)", paddingLeft: "2.5rem" }}>
-            <div className="text-6xl font-serif leading-none mb-4" style={{ color: "rgba(251,191,36,0.25)", lineHeight: "0.8" }}>"</div>
-            <p className="font-serif italic text-2xl sm:text-3xl leading-relaxed mb-7" style={{ color: "rgba(245,240,232,0.84)" }}>
-              After three years of staring at blank documents, Whimsical Writer gave me back my confidence. It never tries to replace my voice — it amplifies it.
-            </p>
-            <div className="flex items-center gap-3.5">
-              <div
-                className="w-10 h-10 rounded-full flex items-center justify-center text-white text-sm font-bold"
-                style={{ background: "linear-gradient(135deg, #d97706, #fbbf24)" }}
-              >M</div>
-              <div>
-                <p className="text-sm font-semibold" style={{ color: "rgba(245,240,232,0.88)" }}>Morgan Silva</p>
-                <p className="text-xs" style={{ color: "rgba(240,230,210,0.42)" }}>Debut novelist · The Ember Coast</p>
-              </div>
-            </div>
-          </div>
-        </section>
-
         {/* ── 8. EMOTION BAND ── */}
         <section className="py-24 sm:py-36 px-6 sm:px-16 max-w-5xl mx-auto text-center fade-up">
           <h2
