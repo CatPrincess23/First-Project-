@@ -206,9 +206,15 @@ export default function LandingPage() {
       gsap.fromTo(".hero-element", { y: 40, opacity: 0 }, { y: 0, opacity: 1, duration: 1.2, stagger: 0.15, ease: "power3.out", delay: 0.2 });
 
       if (parallaxTextRef.current) {
-        gsap.fromTo(parallaxTextRef.current, { y: 24, opacity: 0 }, {
-          y: 0, opacity: 1, duration: 1.1, ease: "power3.out",
-          scrollTrigger: { trigger: parallaxTextRef.current, start: "top 82%", toggleActions: "play none none none" },
+        gsap.to(parallaxTextRef.current, {
+          y: -50,
+          ease: "none",
+          scrollTrigger: {
+            trigger: parallaxTextRef.current,
+            start: "top bottom",
+            end: "bottom top",
+            scrub: true,
+          },
         });
       }
 
@@ -224,21 +230,6 @@ export default function LandingPage() {
     return () => ctx.revert();
   }, []);
 
-  /* Glitter specks — tiny 2-3px dots scattered around the statement */
-  const glitterDots = [
-    { top: "-18px", left:  "3%",    size: 2, op: 0.22, peak: 0.55, dur: 4.2, delay: "0s"    },
-    { top: "-10px", left:  "22%",   size: 2, op: 0.14, peak: 0.40, dur: 5.6, delay: "1.3s"  },
-    { top: "-14px", left:  "55%",   size: 3, op: 0.28, peak: 0.60, dur: 3.8, delay: "0.5s"  },
-    { top: "-16px", right: "8%",    size: 2, op: 0.18, peak: 0.48, dur: 5.1, delay: "2.1s"  },
-    { top: "20%",   left:  "-18px", size: 2, op: 0.20, peak: 0.52, dur: 4.7, delay: "0.8s"  },
-    { top: "10%",   right: "-16px", size: 3, op: 0.24, peak: 0.56, dur: 3.5, delay: "1.7s"  },
-    { top: "65%",   left:  "-14px", size: 2, op: 0.15, peak: 0.38, dur: 5.9, delay: "2.8s"  },
-    { top: "60%",   right: "-18px", size: 2, op: 0.19, peak: 0.46, dur: 4.4, delay: "0.3s"  },
-    { bottom: "-14px", left: "12%", size: 2, op: 0.21, peak: 0.50, dur: 5.3, delay: "1.9s"  },
-    { bottom: "-18px", left: "48%", size: 3, op: 0.30, peak: 0.62, dur: 4.0, delay: "0.6s"  },
-    { bottom: "-12px", right: "14%",size: 2, op: 0.16, peak: 0.42, dur: 5.7, delay: "3.2s"  },
-    { top: "35%",   left:  "5%",    size: 2, op: 0.13, peak: 0.35, dur: 6.1, delay: "2.4s"  },
-  ];
 
   return (
     <main
@@ -246,14 +237,6 @@ export default function LandingPage() {
       className="min-h-screen overflow-x-hidden selection:bg-amber-500/25 selection:text-white"
       style={{ background: BG, color: "hsl(40 20% 92%)" }}
     >
-      {/* Global keyframes */}
-      <style>{`
-        @keyframes glitterPulse {
-          0%, 100% { opacity: var(--g-base); transform: scale(1); }
-          50%       { opacity: var(--g-peak); transform: scale(1.5); }
-        }
-      `}</style>
-
       {/* ── 1. HERO ── */}
       <section
         className="relative min-h-[100dvh] flex flex-col items-center justify-center pt-20 pb-16 px-6 sm:px-12 text-center overflow-hidden"
@@ -305,52 +288,17 @@ export default function LandingPage() {
         style={{ background: "radial-gradient(ellipse 55% 90% at 50% 50%, rgba(120,53,15,0.15) 0%, transparent 70%)" }}
       >
         <div className="max-w-4xl mx-auto text-center px-6">
-          <div className="mb-5 text-base tracking-[0.3em]" style={{ color: "rgba(251,191,36,0.15)" }}>⸻ ✦ ⸻</div>
-
-          {/* Glitter field — wider than the text */}
-          <div className="relative inline-block" style={{ maxWidth: "100%" }}>
-            {glitterDots.map((g, i) => (
-              <div
-                key={i}
-                aria-hidden="true"
-                style={{
-                  position: "absolute",
-                  top:    (g as any).top,
-                  bottom: (g as any).bottom,
-                  left:   (g as any).left,
-                  right:  (g as any).right,
-                  width:  `${g.size}px`,
-                  height: `${g.size}px`,
-                  borderRadius: "50%",
-                  background: "#fbbf24",
-                  boxShadow: `0 0 ${g.size + 1}px #fbbf24`,
-                  pointerEvents: "none",
-                  animation: `glitterPulse ${g.dur}s ease-in-out ${g.delay} infinite`,
-                  ["--g-base" as any]: g.op,
-                  ["--g-peak" as any]: g.peak,
-                  opacity: g.op,
-                }}
-              />
-            ))}
-
-            <h2
-              ref={parallaxTextRef}
-              className="font-serif font-bold italic leading-tight relative"
-              style={{
-                fontSize: "clamp(2.4rem, 6vw, 6rem)",
-                letterSpacing: "-0.01em",
-                backgroundImage: "linear-gradient(135deg, #fbbf24 0%, #f59e0b 40%, #d97706 70%, #fbbf24 100%)",
-                WebkitBackgroundClip: "text",
-                backgroundClip: "text",
-                color: "transparent",
-                textShadow: "0 0 80px rgba(251,191,36,0.18), 0 0 160px rgba(217,119,6,0.10)",
-              }}
-            >
-              The blank page is no longer lonely.
-            </h2>
-          </div>
-
-          <div className="mt-5 text-base tracking-[0.3em]" style={{ color: "rgba(251,191,36,0.15)" }}>⸻ ✦ ⸻</div>
+          <h2
+            ref={parallaxTextRef}
+            className="font-serif font-bold italic leading-tight"
+            style={{
+              fontSize: "clamp(2.4rem, 6vw, 6rem)",
+              letterSpacing: "-0.01em",
+              color: "#f5f0e8",
+            }}
+          >
+            The blank page is no longer lonely.
+          </h2>
         </div>
       </section>
 
