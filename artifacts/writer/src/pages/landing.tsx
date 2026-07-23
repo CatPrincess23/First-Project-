@@ -216,9 +216,9 @@ export default function LandingPage() {
       gsap.fromTo(".hero-element", { y: 40, opacity: 0 }, { y: 0, opacity: 1, duration: 1.2, stagger: 0.15, ease: "power3.out", delay: 0.2 });
 
       if (parallaxTextRef.current) {
-        gsap.fromTo(parallaxTextRef.current, { x: "4vw" }, {
-          x: "-4vw", ease: "none",
-          scrollTrigger: { trigger: parallaxTextRef.current, start: "top bottom", end: "bottom top", scrub: 1 },
+        gsap.fromTo(parallaxTextRef.current, { y: 24, opacity: 0 }, {
+          y: 0, opacity: 1, duration: 1.1, ease: "power3.out",
+          scrollTrigger: { trigger: parallaxTextRef.current, start: "top 82%", toggleActions: "play none none none" },
         });
       }
 
@@ -321,25 +321,43 @@ export default function LandingPage() {
         </div>
       </section>
 
-      {/* ── 2. PARALLAX TEXT ── */}
+      {/* ── 2. STATEMENT ── */}
       <section
-        className="py-24 sm:py-32 overflow-hidden border-t border-white/5"
-        style={{ background: "hsl(30 5% 10%)" }}
+        className="py-40 sm:py-56 overflow-hidden border-t"
+        style={{
+          borderColor: "rgba(120,53,15,0.30)",
+          background: `
+            radial-gradient(ellipse 60% 80% at 50% 50%, rgba(120,53,15,0.22) 0%, transparent 70%),
+            hsl(30 5% 10%)
+          `,
+        }}
       >
-        <div className="px-8 sm:px-16 w-full">
+        <div className="max-w-4xl mx-auto text-center px-6">
+          {/* Top ornament */}
+          <div className="mb-10 text-lg tracking-[0.3em]" style={{ color: "rgba(251,191,36,0.28)" }}>
+            ⸻ ✦ ⸻
+          </div>
+
           <h2
             ref={parallaxTextRef}
-            className="font-serif font-bold tracking-tight leading-tight"
+            className="font-serif font-bold italic leading-tight"
             style={{
-              fontSize: "clamp(2rem, 5.5vw, 5rem)",
-              background: "linear-gradient(90deg, #f59e0b 0%, #d97706 60%, #fbbf24 100%)",
+              fontSize: "clamp(2.4rem, 6vw, 6rem)",
+              letterSpacing: "-0.01em",
+              background: "linear-gradient(135deg, #fbbf24 0%, #f59e0b 40%, #d97706 70%, #fbbf24 100%)",
               WebkitBackgroundClip: "text",
               backgroundClip: "text",
               color: "transparent",
+              textShadow: "0 0 80px rgba(251,191,36,0.18), 0 0 160px rgba(217,119,6,0.10)",
             }}
           >
             The blank page is no longer lonely.
           </h2>
+
+          {/* Bottom ornament */}
+          <div className="mt-10 text-lg tracking-[0.3em]" style={{ color: "rgba(251,191,36,0.28)" }}>
+            ⸻ ✦ ⸻
+          </div>
         </div>
       </section>
 
