@@ -257,8 +257,8 @@ export default function LandingPage() {
       {/* ── 1. HERO ── */}
       <section
         className="relative min-h-[100dvh] flex flex-col items-center justify-center pt-20 pb-16 px-6 sm:px-12 text-center overflow-hidden"
-        style={{ background: `radial-gradient(ellipse 70% 45% at 50% -5%, rgba(217,119,6,0.18) 0%, transparent 65%), ${BG}` }}
       >
+        <div className="absolute inset-0 pointer-events-none" style={{ background: "radial-gradient(ellipse 70% 45% at 50% -5%, rgba(217,119,6,0.18) 0%, transparent 65%)" }} />
         <HeroCanvas />
         <div className="relative z-10 max-w-4xl mx-auto space-y-8">
           <div
@@ -301,8 +301,8 @@ export default function LandingPage() {
 
       {/* ── 2. STATEMENT ── */}
       <section
-        className="py-8 sm:py-12 overflow-hidden"
-        style={{ background: `radial-gradient(ellipse 55% 90% at 50% 50%, rgba(120,53,15,0.18) 0%, transparent 70%), ${BG}` }}
+        className="py-8 sm:py-12 overflow-hidden relative"
+        style={{ background: "radial-gradient(ellipse 55% 90% at 50% 50%, rgba(120,53,15,0.15) 0%, transparent 70%)" }}
       >
         <div className="max-w-4xl mx-auto text-center px-6">
           <div className="mb-5 text-base tracking-[0.3em]" style={{ color: "rgba(251,191,36,0.15)" }}>⸻ ✦ ⸻</div>
@@ -339,8 +339,7 @@ export default function LandingPage() {
               style={{
                 fontSize: "clamp(2.4rem, 6vw, 6rem)",
                 letterSpacing: "-0.01em",
-                ...shinyGold,
-                textShadow: "0 0 60px rgba(251,191,36,0.15)",
+                color: "#f5f0e8",
               }}
             >
               The blank page is no longer lonely.
@@ -382,7 +381,7 @@ export default function LandingPage() {
       </section>
 
       {/* ── 4. FEATURES GRID ── */}
-      <section id="features" className="py-24 sm:py-32" style={{ background: BG }}>
+      <section id="features" className="py-24 sm:py-32">
         <div className="max-w-7xl mx-auto px-6 sm:px-12">
           <div className="text-center mb-16 fade-up">
             <h2 className="text-4xl sm:text-5xl font-serif font-bold mb-6" style={{ color: "#f5f0e8" }}>Designed for flow</h2>
