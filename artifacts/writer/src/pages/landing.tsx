@@ -356,55 +356,50 @@ export default function LandingPage() {
           <div className="absolute inset-0 pointer-events-none" style={{ background: "radial-gradient(ellipse 55% 55% at 8% 45%, rgba(217,119,6,0.15) 0%, transparent 60%)" }} />
           <HeroCanvas />
 
-          <div className="relative z-10 max-w-7xl mx-auto w-full grid lg:grid-cols-[1fr_1fr] gap-12 xl:gap-20 items-center">
-
-            {/* ── Left: copy ── */}
-            <div className="space-y-7 max-w-xl">
-              <div
-                className="hero-element inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-[11px] font-semibold uppercase tracking-[0.18em]"
-                style={{ border: "1px solid rgba(251,191,36,0.22)", background: "rgba(120,53,15,0.32)", color: "rgba(253,230,138,0.72)" }}
-              >
-                <Sparkles className="w-3 h-3" style={{ color: "rgba(251,191,36,0.65)" }} />
-                AI Writing Companion · v2.0
-              </div>
-
-              <h1
-                className="hero-element font-serif font-bold tracking-tight leading-[1.04]"
-                style={{ fontSize: "clamp(3.2rem, 6.5vw, 6rem)", color: "#f5f0e8" }}
-              >
-                Where great<br />
-                <span className="italic font-light" style={shinyGold}>writing begins.</span>
-              </h1>
-
-              <p
-                className="hero-element text-lg sm:text-xl font-light leading-relaxed"
-                style={{ color: "rgba(240,230,210,0.60)", maxWidth: "38ch" }}
-              >
-                An AI companion built for serious authors. It preserves your voice, remembers your world, and never writes your story for you.
-              </p>
-
-              <div className="hero-element flex flex-wrap items-center gap-4 pt-1">
-                <button
-                  className="inline-flex items-center gap-2 rounded-full px-8 text-base font-semibold text-black transition-all hover:-translate-y-0.5 hover:brightness-110 active:scale-95"
-                  style={{ height: "3.25rem", background: "linear-gradient(135deg, #d97706 0%, #fbbf24 100%)", boxShadow: "0 4px 30px rgba(217,119,6,0.44)" }}
-                  onClick={() => setLocation("/sign-up")}
-                >
-                  Start writing free <ArrowRight className="w-4 h-4" />
-                </button>
-                <button
-                  className="inline-flex items-center gap-2 rounded-full px-8 text-base font-medium transition-all hover:-translate-y-0.5"
-                  style={{ height: "3.25rem", border: "1px solid rgba(251,191,36,0.24)", color: "rgba(253,230,138,0.78)", background: "rgba(120,53,15,0.18)" }}
-                  onClick={() => document.getElementById("features")?.scrollIntoView({ behavior: "smooth" })}
-                >
-                  See how it works
-                </button>
-              </div>
-
+          <div className="relative z-10 max-w-4xl mx-auto w-full flex flex-col items-center text-center space-y-7">
+            <div
+              className="hero-element inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-[11px] font-semibold uppercase tracking-[0.18em]"
+              style={{ border: "1px solid rgba(251,191,36,0.22)", background: "rgba(120,53,15,0.32)", color: "rgba(253,230,138,0.72)" }}
+            >
+              <Sparkles className="w-3 h-3" style={{ color: "rgba(251,191,36,0.65)" }} />
+              AI Writing Companion · v2.0
             </div>
 
-            {/* ── Right: editor mockup ── */}
+            <h1
+              className="hero-element font-serif font-bold tracking-tight leading-[1.04]"
+              style={{ fontSize: "clamp(3.2rem, 7vw, 6.5rem)", color: "#f5f0e8" }}
+            >
+              Where great<br />
+              <span className="italic font-light" style={shinyGold}>writing begins.</span>
+            </h1>
+
+            <p
+              className="hero-element text-lg sm:text-xl font-light leading-relaxed"
+              style={{ color: "rgba(240,230,210,0.60)", maxWidth: "42ch" }}
+            >
+              An AI companion built for serious authors. It preserves your voice, remembers your world, and never writes your story for you.
+            </p>
+
+            <div className="hero-element flex flex-wrap items-center justify-center gap-4 pt-1">
+              <button
+                className="inline-flex items-center gap-2 rounded-full px-8 text-base font-semibold text-black transition-all hover:-translate-y-0.5 hover:brightness-110 active:scale-95"
+                style={{ height: "3.25rem", background: "linear-gradient(135deg, #d97706 0%, #fbbf24 100%)", boxShadow: "0 4px 30px rgba(217,119,6,0.44)" }}
+                onClick={() => setLocation("/sign-up")}
+              >
+                Start writing free <ArrowRight className="w-4 h-4" />
+              </button>
+              <button
+                className="inline-flex items-center gap-2 rounded-full px-8 text-base font-medium transition-all hover:-translate-y-0.5"
+                style={{ height: "3.25rem", border: "1px solid rgba(251,191,36,0.24)", color: "rgba(253,230,138,0.78)", background: "rgba(120,53,15,0.18)" }}
+                onClick={() => document.getElementById("features")?.scrollIntoView({ behavior: "smooth" })}
+              >
+                See how it works
+              </button>
+            </div>
+
+            {/* Editor mockup below CTAs */}
             <div
-              className="hero-element hidden lg:block"
+              className="hero-element w-full max-w-2xl pt-8"
               style={{ animation: "float 7s ease-in-out infinite" }}
             >
               <EditorMockup />
