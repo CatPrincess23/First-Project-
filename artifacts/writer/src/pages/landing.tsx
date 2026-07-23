@@ -228,7 +228,7 @@ const GrammarCheckMockup = () => {
             </div>
             <button
               className="w-full text-[11px] font-semibold py-1.5 rounded-lg text-white"
-              style={{ background: "linear-gradient(135deg, #b45309, #d97706)" }}
+              style={{ background: "linear-gradient(135deg, #d97706, #f59e0b)" }}
             >
               Check Document
             </button>
@@ -335,7 +335,7 @@ export default function LandingPage() {
     <main
       ref={mainRef}
       className="min-h-screen overflow-x-hidden selection:bg-amber-400/30 selection:text-amber-900"
-      style={{ background: "hsl(40 30% 98%)", color: "hsl(25 20% 12%)" }}
+      style={{ background: "hsl(40 10% 100%)", color: "hsl(25 20% 12%)" }}
     >
 
       {/* ── 1. HERO ── */}
@@ -343,8 +343,8 @@ export default function LandingPage() {
         className="relative min-h-[100dvh] flex flex-col items-center justify-center pt-20 pb-16 px-6 sm:px-12 text-center overflow-hidden"
         style={{
           background: `
-            radial-gradient(ellipse 80% 50% at 50% -10%, rgba(217,119,6,0.10) 0%, transparent 65%),
-            hsl(40 30% 98%)
+            radial-gradient(ellipse 80% 50% at 50% -10%, rgba(217,119,6,0.08) 0%, transparent 60%),
+            hsl(40 10% 100%)
           `,
         }}
       >
@@ -355,12 +355,12 @@ export default function LandingPage() {
           <div
             className="hero-element inline-flex items-center gap-2 px-4 py-1.5 rounded-full backdrop-blur-sm text-sm font-medium mb-4"
             style={{
-              border: "1px solid rgba(180,83,9,0.25)",
-              background: "rgba(217,119,6,0.10)",
+              border: "1px solid rgba(217,119,6,0.30)",
+              background: "rgba(217,119,6,0.12)",
               color: "rgba(120,53,15,0.85)",
             }}
           >
-            <Sparkles className="w-3.5 h-3.5" style={{ color: "rgba(180,83,9,0.70)" }} />
+            <Sparkles className="w-3.5 h-3.5" style={{ color: "rgba(217,119,6,0.75)" }} />
             <span>Whimsical Writer 2.0 is live</span>
           </div>
 
@@ -373,7 +373,7 @@ export default function LandingPage() {
             <span
               className="italic font-light"
               style={{
-                background: "linear-gradient(135deg, #d97706 0%, #b45309 50%, #f59e0b 100%)",
+                background: "linear-gradient(135deg, #f59e0b 0%, #d97706 50%, #fbbf24 100%)",
                 WebkitBackgroundClip: "text",
                 backgroundClip: "text",
                 color: "transparent",
@@ -395,8 +395,8 @@ export default function LandingPage() {
             <button
               className="inline-flex items-center justify-center rounded-full px-8 h-14 text-base font-semibold text-white transition-all hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600"
               style={{
-                background: "linear-gradient(135deg, #b45309 0%, #d97706 100%)",
-                boxShadow: "0 4px 24px rgba(180,83,9,0.30)",
+                background: "linear-gradient(135deg, #d97706 0%, #f59e0b 100%)",
+                boxShadow: "0 4px 24px rgba(217,119,6,0.32)",
               }}
               onClick={() => setLocation("/sign-up")}
             >
@@ -405,9 +405,9 @@ export default function LandingPage() {
             <button
               className="inline-flex items-center justify-center rounded-full px-8 h-14 text-base font-medium transition-all hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600"
               style={{
-                border: "1px solid rgba(180,83,9,0.35)",
+                border: "1px solid rgba(217,119,6,0.35)",
                 color: "rgba(120,53,15,0.90)",
-                background: "rgba(180,83,9,0.06)",
+                background: "rgba(217,119,6,0.07)",
               }}
               onClick={() => document.getElementById("features")?.scrollIntoView({ behavior: "smooth" })}
             >
@@ -420,7 +420,7 @@ export default function LandingPage() {
       {/* ── 2. PARALLAX TEXT ── */}
       <section
         className="py-24 sm:py-32 overflow-hidden border-t border-amber-200/50"
-        style={{ background: "hsl(40 25% 96%)" }}
+        style={{ background: "hsl(40 10% 97%)" }}
       >
         <div className="px-8 sm:px-16 w-full">
           <h2
@@ -428,7 +428,7 @@ export default function LandingPage() {
             className="font-serif font-bold tracking-tight leading-tight"
             style={{
               fontSize: "clamp(2rem, 5.5vw, 5rem)",
-              background: "linear-gradient(90deg, #d97706 0%, #b45309 60%, #f59e0b 100%)",
+              background: "linear-gradient(90deg, #f59e0b 0%, #d97706 60%, #fbbf24 100%)",
               WebkitBackgroundClip: "text",
               backgroundClip: "text",
               color: "transparent",
@@ -452,7 +452,7 @@ export default function LandingPage() {
               <span
                 className="italic font-light"
                 style={{
-                  background: "linear-gradient(135deg, #d97706, #b45309)",
+                  background: "linear-gradient(135deg, #f59e0b, #d97706)",
                   WebkitBackgroundClip: "text",
                   backgroundClip: "text",
                   color: "transparent",
@@ -468,9 +468,9 @@ export default function LandingPage() {
             </p>
             <ul className="space-y-4 pt-2">
               {[
-                { text: "Maintains your unique voice and tone.",      color: "#d97706" },
-                { text: "Remembers lore, characters, and settings.", color: "#b45309" },
-                { text: "Suggests alternatives, never overwrites.",   color: "#92400e" },
+                { text: "Maintains your unique voice and tone.",      color: "#f59e0b" },
+                { text: "Remembers lore, characters, and settings.", color: "#d97706" },
+                { text: "Suggests alternatives, never overwrites.",   color: "#b45309" },
               ].map((item, i) => (
                 <li key={i} className="flex items-center gap-3" style={{ color: "rgba(50,35,20,0.80)" }}>
                   <div
@@ -493,7 +493,7 @@ export default function LandingPage() {
       <section
         id="features"
         className="py-24 sm:py-32 border-y border-amber-200/50"
-        style={{ background: "linear-gradient(180deg, hsl(40 20% 95%) 0%, hsl(40 25% 97%) 100%)" }}
+        style={{ background: "linear-gradient(180deg, hsl(40 8% 96%) 0%, hsl(40 5% 98%) 100%)" }}
       >
         <div className="max-w-7xl mx-auto px-6 sm:px-12">
           <div className="text-center mb-16 fade-up">
@@ -510,12 +510,12 @@ export default function LandingPage() {
 
           <div className="feature-grid grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
             {[
-              { icon: <PenTool  className="w-6 h-6" />, title: "Intelligent Drafting",     desc: "Hit a wall? Ask the AI to brainstorm the next paragraph based on your existing context.",              from: "#92400e", to: "#78350f" },
-              { icon: <BookOpen className="w-6 h-6" />, title: "World Building Tracker",   desc: "Create interconnected wikis for your universe. Characters, lore, and locations, one click away.",     from: "#b45309", to: "#92400e" },
-              { icon: <Layout   className="w-6 h-6" />, title: "Distraction-free Canvas", desc: "A minimal, beautiful editor that fades away when you type, letting your words take centre stage.",    from: "#d97706", to: "#b45309" },
-              { icon: <Feather  className="w-6 h-6" />, title: "Tone Shaping",             desc: "Highlight any sentence and ask to make it more descriptive, punchier, or softer.",                   from: "#f59e0b", to: "#d97706" },
-              { icon: <Wand2    className="w-6 h-6" />, title: "Plot Structuring",         desc: "Outline your narrative arcs and let the AI find plot holes before you write 50,000 words.",          from: "#b45309", to: "#78350f" },
-              { icon: <Sparkles className="w-6 h-6" />, title: "Export & Share",           desc: "Generate clean PDFs, DOCX, or share web links to your drafts in a single click.",                    from: "#d97706", to: "#92400e" },
+              { icon: <PenTool  className="w-6 h-6" />, title: "Intelligent Drafting",     desc: "Hit a wall? Ask the AI to brainstorm the next paragraph based on your existing context.",              from: "#b45309", to: "#92400e" },
+              { icon: <BookOpen className="w-6 h-6" />, title: "World Building Tracker",   desc: "Create interconnected wikis for your universe. Characters, lore, and locations, one click away.",     from: "#d97706", to: "#b45309" },
+              { icon: <Layout   className="w-6 h-6" />, title: "Distraction-free Canvas", desc: "A minimal, beautiful editor that fades away when you type, letting your words take centre stage.",    from: "#f59e0b", to: "#d97706" },
+              { icon: <Feather  className="w-6 h-6" />, title: "Tone Shaping",             desc: "Highlight any sentence and ask to make it more descriptive, punchier, or softer.",                   from: "#fbbf24", to: "#f59e0b" },
+              { icon: <Wand2    className="w-6 h-6" />, title: "Plot Structuring",         desc: "Outline your narrative arcs and let the AI find plot holes before you write 50,000 words.",          from: "#d97706", to: "#92400e" },
+              { icon: <Sparkles className="w-6 h-6" />, title: "Export & Share",           desc: "Generate clean PDFs, DOCX, or share web links to your drafts in a single click.",                    from: "#f59e0b", to: "#b45309" },
             ].map((f, i) => (
               <div
                 key={i}
@@ -549,7 +549,7 @@ export default function LandingPage() {
           Words flow better when you aren't fighting{" "}
           <span
             style={{
-              background: "linear-gradient(135deg, #d97706, #b45309)",
+              background: "linear-gradient(135deg, #f59e0b, #d97706)",
               WebkitBackgroundClip: "text",
               backgroundClip: "text",
               color: "transparent",
@@ -567,7 +567,7 @@ export default function LandingPage() {
       <section className="relative py-32 px-6 sm:px-12 text-center overflow-hidden">
         <div
           className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] rounded-full blur-[130px] -z-10 pointer-events-none"
-          style={{ background: "rgba(217,119,6,0.08)" }}
+          style={{ background: "rgba(217,119,6,0.07)" }}
         />
         <div className="max-w-3xl mx-auto fade-up space-y-8">
           <h2
@@ -583,8 +583,8 @@ export default function LandingPage() {
             <button
               className="inline-flex items-center justify-center rounded-full px-10 h-16 text-lg font-semibold text-white transition-all hover:-translate-y-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600"
               style={{
-                background: "linear-gradient(135deg, #b45309 0%, #d97706 100%)",
-                boxShadow: "0 8px 36px rgba(180,83,9,0.28)",
+                background: "linear-gradient(135deg, #d97706 0%, #f59e0b 100%)",
+                boxShadow: "0 8px 36px rgba(217,119,6,0.30)",
               }}
               onClick={() => setLocation("/sign-up")}
             >
@@ -600,13 +600,13 @@ export default function LandingPage() {
       {/* ── 7. FOOTER ── */}
       <footer
         className="py-12 px-6 sm:px-12 border-t text-sm"
-        style={{ background: "hsl(40 20% 94%)", borderColor: "rgba(180,83,9,0.15)", color: "rgba(50,35,20,0.50)" }}
+        style={{ background: "hsl(40 8% 96%)", borderColor: "rgba(217,119,6,0.15)", color: "rgba(50,35,20,0.50)" }}
       >
         <div className="max-w-7xl mx-auto flex flex-col md:flex-row justify-between items-center gap-6">
           <div className="flex items-center gap-2">
             <div
               className="w-7 h-7 rounded-lg flex items-center justify-center"
-              style={{ background: "linear-gradient(135deg, #b45309, #d97706)" }}
+              style={{ background: "linear-gradient(135deg, #d97706, #f59e0b)" }}
             >
               <Feather className="w-3.5 h-3.5 text-white" />
             </div>
