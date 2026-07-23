@@ -10,14 +10,14 @@ gsap.registerPlugin(ScrollTrigger);
 /* ─────────────────────────────────────────────────────────────
    Single black token — used everywhere
 ───────────────────────────────────────────────────────────── */
-const BG = "hsl(30 5% 7%)";
-const BG_FOOTER = "hsl(30 4% 5%)";
+const BG = "hsl(28 18% 7%)";
+const BG_FOOTER = "hsl(28 15% 5%)";
 
 /* ─────────────────────────────────────────────────────────────
    Shiny gold gradient — shared style factory
 ───────────────────────────────────────────────────────────── */
 const shinyGold: React.CSSProperties = {
-  backgroundImage: "linear-gradient(90deg, #92400e 0%, #d97706 18%, #fde68a 38%, #fbbf24 50%, #fde68a 62%, #d97706 82%, #92400e 100%)",
+  backgroundImage: "linear-gradient(90deg, #f59e0b 0%, #fde68a 25%, #fbbf24 40%, #fff8dc 50%, #fbbf24 60%, #fde68a 75%, #f59e0b 100%)",
   backgroundSize: "300% auto",
   WebkitBackgroundClip: "text",
   backgroundClip: "text",
@@ -241,7 +241,7 @@ export default function LandingPage() {
     <main
       ref={mainRef}
       className="min-h-screen overflow-x-hidden selection:bg-amber-500/25 selection:text-white"
-      style={{ background: BG, color: "hsl(40 20% 92%)" }}
+      style={{ background: `radial-gradient(ellipse 100% 35% at 50% 0%, rgba(180,83,9,0.10) 0%, transparent 55%), ${BG}`, color: "hsl(40 20% 92%)" }}
     >
       {/* Global keyframes */}
       <style>{`
