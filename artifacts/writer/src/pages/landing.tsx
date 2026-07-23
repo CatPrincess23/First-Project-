@@ -339,7 +339,11 @@ export default function LandingPage() {
               style={{
                 fontSize: "clamp(2.4rem, 6vw, 6rem)",
                 letterSpacing: "-0.01em",
-                color: "#f5f0e8",
+                backgroundImage: "linear-gradient(135deg, #fbbf24 0%, #f59e0b 40%, #d97706 70%, #fbbf24 100%)",
+                WebkitBackgroundClip: "text",
+                backgroundClip: "text",
+                color: "transparent",
+                textShadow: "0 0 80px rgba(251,191,36,0.18), 0 0 160px rgba(217,119,6,0.10)",
               }}
             >
               The blank page is no longer lonely.
