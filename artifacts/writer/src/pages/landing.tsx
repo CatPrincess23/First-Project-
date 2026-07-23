@@ -35,10 +35,10 @@ const HeroCanvas = () => {
     const colors    = new Float32Array(particleCount * 3);
     const scales    = new Float32Array(particleCount);
 
-    // Monochromatic deep violet → soft lavender (lighter pale end for visibility)
+    // Deep plum → warm pink-lavender (warmer pale end)
     const cDeep = new THREE.Color(0x2e1065);
     const cMid  = new THREE.Color(0x5b21b6);
-    const cPale = new THREE.Color(0xc4b5fd);
+    const cPale = new THREE.Color(0xe9d5ff);
 
     for (let i = 0; i < particleCount; i++) {
       const i3 = i * 3;
@@ -361,7 +361,7 @@ export default function LandingPage() {
     <main
       ref={mainRef}
       className="min-h-screen overflow-x-hidden selection:bg-violet-500/20 selection:text-white"
-      style={{ background: "hsl(240 20% 7%)", color: "hsl(210 20% 96%)" }}
+      style={{ background: "hsl(270 22% 8%)", color: "hsl(210 20% 96%)" }}
     >
 
       {/* ── 1. HERO ── */}
@@ -370,9 +370,9 @@ export default function LandingPage() {
         style={{
           /* Single restrained violet bloom — no rainbow corners */
           background: `
-            radial-gradient(ellipse 80% 55% at 50% -5%, rgba(109,40,217,0.62) 0%, transparent 70%),
-            radial-gradient(ellipse 40% 30% at 85% 80%, rgba(124,58,237,0.08) 0%, transparent 60%),
-            hsl(240 20% 7%)
+            radial-gradient(ellipse 80% 55% at 50% -5%, rgba(124,58,237,0.60) 0%, transparent 70%),
+            radial-gradient(ellipse 45% 35% at 80% 85%, rgba(167,55,100,0.07) 0%, transparent 60%),
+            hsl(270 22% 8%)
           `,
         }}
       >
@@ -391,7 +391,7 @@ export default function LandingPage() {
             <span
               className="italic font-light"
               style={{
-                background: "linear-gradient(135deg, #c4b5fd 0%, #a78bfa 50%, #ddd6fe 100%)",
+                background: "linear-gradient(135deg, #e9d5ff 0%, #c084fc 50%, #f0abfc 100%)",
                 WebkitBackgroundClip: "text",
                 backgroundClip: "text",
                 color: "transparent",
@@ -439,7 +439,7 @@ export default function LandingPage() {
       {/* ── 2. PARALLAX TEXT ── */}
       <section
         className="py-24 sm:py-32 overflow-hidden border-t border-white/5"
-        style={{ background: "linear-gradient(135deg, hsl(260 30% 7%) 0%, hsl(240 25% 8%) 100%)" }}
+        style={{ background: "linear-gradient(135deg, hsl(270 25% 8%) 0%, hsl(270 22% 9%) 100%)" }}
       >
         <div className="px-8 sm:px-16 w-full">
           <h2
@@ -447,7 +447,7 @@ export default function LandingPage() {
             className="font-serif font-bold tracking-tight leading-tight"
             style={{
               fontSize: "clamp(2rem, 5.5vw, 5rem)",
-              background: "linear-gradient(90deg, #a78bfa 0%, #8b5cf6 60%, #c4b5fd 100%)",
+              background: "linear-gradient(90deg, #d8b4fe 0%, #c084fc 60%, #e9d5ff 100%)",
               WebkitBackgroundClip: "text",
               backgroundClip: "text",
               color: "transparent",
@@ -468,7 +468,7 @@ export default function LandingPage() {
               <span
                 className="italic font-light"
                 style={{
-                  background: "linear-gradient(135deg, #c4b5fd, #8b5cf6)",
+                  background: "linear-gradient(135deg, #e9d5ff, #c084fc)",
                   WebkitBackgroundClip: "text",
                   backgroundClip: "text",
                   color: "transparent",
@@ -509,7 +509,7 @@ export default function LandingPage() {
       <section
         id="features"
         className="py-24 sm:py-32 border-y border-white/5"
-        style={{ background: "linear-gradient(180deg, hsl(260 28% 7%) 0%, hsl(240 22% 8%) 100%)" }}
+        style={{ background: "linear-gradient(180deg, hsl(270 25% 8%) 0%, hsl(270 22% 9%) 100%)" }}
       >
         <div className="max-w-7xl mx-auto px-6 sm:px-12">
           <div className="text-center mb-16 fade-up">
@@ -556,7 +556,7 @@ export default function LandingPage() {
           Words flow better when you aren't fighting{" "}
           <span
             style={{
-              background: "linear-gradient(135deg, #c4b5fd, #8b5cf6)",
+              background: "linear-gradient(135deg, #e9d5ff, #c084fc)",
               WebkitBackgroundClip: "text",
               backgroundClip: "text",
               color: "transparent",
@@ -574,7 +574,7 @@ export default function LandingPage() {
       <section className="relative py-32 px-6 sm:px-12 text-center overflow-hidden">
         <div
           className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] rounded-full blur-[130px] -z-10 pointer-events-none"
-          style={{ background: "rgba(91,33,182,0.15)" }}
+          style={{ background: "rgba(124,58,237,0.18)" }}
         />
         <div className="max-w-3xl mx-auto fade-up space-y-8">
           <h2 className="text-5xl sm:text-7xl font-serif font-bold">Your next chapter awaits.</h2>
@@ -585,8 +585,8 @@ export default function LandingPage() {
             <button
               className="inline-flex items-center justify-center rounded-full px-10 h-16 text-lg font-semibold text-white transition-all hover:-translate-y-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
               style={{
-                background: "linear-gradient(135deg, #5b21b6 0%, #6d28d9 100%)",
-                boxShadow: "0 8px 40px rgba(91,33,182,0.38)",
+                background: "linear-gradient(135deg, #6d28d9 0%, #7c3aed 100%)",
+                boxShadow: "0 8px 40px rgba(124,58,237,0.42)",
               }}
               onClick={() => setLocation("/sign-up")}
             >
