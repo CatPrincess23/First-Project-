@@ -10,19 +10,17 @@ gsap.registerPlugin(ScrollTrigger);
 /* ─────────────────────────────────────────────────────────────
    Single black token — used everywhere
 ───────────────────────────────────────────────────────────── */
-const BG = "hsl(28 18% 7%)";
-const BG_FOOTER = "hsl(28 15% 5%)";
+const BG = "linear-gradient(155deg, hsl(28 25% 9%) 0%, hsl(28 18% 6%) 45%, hsl(28 22% 8%) 100%)";
+const BG_FOOTER = "hsl(28 20% 5%)";
 
 /* ─────────────────────────────────────────────────────────────
    Shiny gold gradient — shared style factory
 ───────────────────────────────────────────────────────────── */
 const shinyGold: React.CSSProperties = {
-  backgroundImage: "linear-gradient(90deg, #f59e0b 0%, #fde68a 25%, #fbbf24 40%, #fff8dc 50%, #fbbf24 60%, #fde68a 75%, #f59e0b 100%)",
-  backgroundSize: "300% auto",
+  backgroundImage: "linear-gradient(135deg, #f59e0b 0%, #fde68a 45%, #f59e0b 100%)",
   WebkitBackgroundClip: "text",
   backgroundClip: "text",
   color: "transparent",
-  animation: "goldShimmer 5s linear infinite",
 };
 
 /* ─────────────────────────────────────────────────────────────
@@ -245,10 +243,6 @@ export default function LandingPage() {
     >
       {/* Global keyframes */}
       <style>{`
-        @keyframes goldShimmer {
-          0%   { background-position: 200% center; }
-          100% { background-position: -200% center; }
-        }
         @keyframes glitterPulse {
           0%, 100% { opacity: var(--g-base); transform: scale(1); }
           50%       { opacity: var(--g-peak); transform: scale(1.5); }
