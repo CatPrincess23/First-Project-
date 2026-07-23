@@ -8,7 +8,7 @@ import { ArrowRight, Sparkles, Wand2, Feather, Layout, BookOpen, PenTool } from 
 gsap.registerPlugin(ScrollTrigger);
 
 /* ─────────────────────────────────────────────────────────────
-   Particle canvas — dark ink tones on light bg, multiply blend
+   Particle canvas — gold ramp, additive on warm black
 ───────────────────────────────────────────────────────────── */
 const HeroCanvas = () => {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -35,10 +35,10 @@ const HeroCanvas = () => {
     const colors    = new Float32Array(particleCount * 3);
     const scales    = new Float32Array(particleCount);
 
-    // Near-black warm brown → dark amber → medium amber (visible on white via multiply)
-    const cDeep = new THREE.Color(0x1c0500);
-    const cMid  = new THREE.Color(0x78350f);
-    const cPale = new THREE.Color(0xb45309);
+    // Near-black warm → dark amber → bright gold (additive glow on dark)
+    const cDeep = new THREE.Color(0x1c0800);
+    const cMid  = new THREE.Color(0x92400e);
+    const cPale = new THREE.Color(0xfbbf24);
 
     for (let i = 0; i < particleCount; i++) {
       const i3 = i * 3;
@@ -80,12 +80,12 @@ const HeroCanvas = () => {
         void main() {
           float d = distance(gl_PointCoord, vec2(0.5));
           if (d > 0.5) discard;
-          float alpha = smoothstep(0.5, 0.1, d) * 0.45;
+          float alpha = smoothstep(0.5, 0.1, d) * 0.55;
           gl_FragColor = vec4(vColor, alpha);
         }
       `,
       transparent: true,
-      blending: THREE.NormalBlending,
+      blending: THREE.AdditiveBlending,
       depthWrite: false,
       vertexColors: true,
     });
@@ -133,144 +133,69 @@ const HeroCanvas = () => {
     <div
       ref={containerRef}
       className="absolute inset-0 pointer-events-none z-0 overflow-hidden"
-      style={{ opacity: 0.35 }}
+      style={{ opacity: 0.55, mixBlendMode: "screen" }}
     />
   );
 };
 
 /* ─────────────────────────────────────────────────────────────
-   Grammar-check mockup — stays dark (realistic editor look)
+   Grammar-check mockup — dark editor (unchanged)
 ───────────────────────────────────────────────────────────── */
 const GrammarCheckMockup = () => {
   const issues = [
-    {
-      type: "Spelling",
-      typeColor: "#f87171",
-      original: "recieve",
-      suggestion: "receive",
-      context: `"…She would recieve the…"`,
-    },
-    {
-      type: "Grammar",
-      typeColor: "#fb923c",
-      original: "was went",
-      suggestion: "went",
-      context: `"…The courier was went at…"`,
-    },
-    {
-      type: "Style",
-      typeColor: "#60a5fa",
-      original: "very unique",
-      suggestion: "unique",
-      context: `"…a very unique find among…"`,
-    },
+    { type: "Spelling", typeColor: "#f87171", original: "recieve",    suggestion: "receive", context: `"…She would recieve the…"` },
+    { type: "Grammar",  typeColor: "#fb923c", original: "was went",   suggestion: "went",    context: `"…The courier was went at…"` },
+    { type: "Style",    typeColor: "#60a5fa", original: "very unique", suggestion: "unique",  context: `"…a very unique find among…"` },
   ];
 
   return (
     <div
-      className="relative h-[520px] rounded-3xl overflow-hidden shadow-2xl border border-black/10"
+      className="relative h-[520px] rounded-3xl overflow-hidden shadow-2xl border border-white/10"
       style={{ background: "hsl(220 30% 10%)" }}
     >
-      {/* Title bar */}
-      <div
-        className="h-10 flex items-center gap-2 px-4 border-b border-white/10 shrink-0"
-        style={{ background: "hsl(220 30% 8%)" }}
-      >
+      <div className="h-10 flex items-center gap-2 px-4 border-b border-white/10 shrink-0" style={{ background: "hsl(220 30% 8%)" }}>
         <span className="w-3 h-3 rounded-full bg-red-500/80" />
         <span className="w-3 h-3 rounded-full bg-yellow-400/80" />
         <span className="w-3 h-3 rounded-full bg-green-500/80" />
         <span className="ml-4 text-xs text-white/40 font-mono">The Ember Coast — Chapter 1.md</span>
       </div>
 
-      {/* Editor + grammar sidebar */}
       <div className="flex h-[calc(100%-2.5rem)]">
-        {/* Writing area */}
         <div className="flex-1 p-5 overflow-hidden border-r border-white/10">
           <p className="text-white/90 font-serif text-base font-semibold mb-3">The Ember Coast</p>
           <div className="text-sm text-white/65 leading-7 font-light">
-            <p>
-              She would{" "}
-              <span style={{ textDecoration: "underline wavy #ef4444", textUnderlineOffset: "4px", color: "rgba(255,255,255,0.88)" }}>
-                recieve
-              </span>{" "}
-              the letter before nightfall.
-            </p>
-            <p>
-              The courier{" "}
-              <span style={{ textDecoration: "underline wavy #f97316", textUnderlineOffset: "4px", color: "rgba(255,255,255,0.88)" }}>
-                was went
-              </span>{" "}
-              at dawn, lantern still lit.
-            </p>
-            <p>
-              It was{" "}
-              <span style={{ textDecoration: "underline wavy #3b82f6", textUnderlineOffset: "4px", color: "rgba(255,255,255,0.88)" }}>
-                very unique
-              </span>
-              , even among the archives.
-            </p>
-            <p className="text-white/30 mt-1">
-              The harbour master folded his hands and said nothing.
-            </p>
+            <p>She would{" "}<span style={{ textDecoration: "underline wavy #ef4444", textUnderlineOffset: "4px", color: "rgba(255,255,255,0.88)" }}>recieve</span>{" "}the letter before nightfall.</p>
+            <p>The courier{" "}<span style={{ textDecoration: "underline wavy #f97316", textUnderlineOffset: "4px", color: "rgba(255,255,255,0.88)" }}>was went</span>{" "}at dawn, lantern still lit.</p>
+            <p>It was{" "}<span style={{ textDecoration: "underline wavy #3b82f6", textUnderlineOffset: "4px", color: "rgba(255,255,255,0.88)" }}>very unique</span>, even among the archives.</p>
+            <p className="text-white/30 mt-1">The harbour master folded his hands and said nothing.</p>
           </div>
           <span className="inline-block w-0.5 h-[1em] bg-amber-400 animate-pulse ml-0.5 mt-2 align-middle" />
-          <div className="mt-4 flex items-center gap-3 text-[10px] text-white/20">
-            <span>312 words</span><span>·</span><span>Ch. 1 of 8</span>
-          </div>
+          <div className="mt-4 flex items-center gap-3 text-[10px] text-white/20"><span>312 words</span><span>·</span><span>Ch. 1 of 8</span></div>
         </div>
 
-        {/* Grammar sidebar */}
         <div className="w-52 flex flex-col shrink-0" style={{ background: "hsl(220 30% 9%)" }}>
           <div className="px-3 pt-3 pb-2 border-b border-white/10">
             <div className="flex items-center justify-between mb-2">
               <span className="text-[10px] uppercase tracking-widest text-white/40 font-medium">Grammar &amp; Style</span>
               <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-orange-500/20 text-orange-300 font-semibold">3 issues</span>
             </div>
-            <button
-              className="w-full text-[11px] font-semibold py-1.5 rounded-lg text-white"
-              style={{ background: "linear-gradient(135deg, #d97706, #f59e0b)" }}
-            >
+            <button className="w-full text-[11px] font-semibold py-1.5 rounded-lg text-white" style={{ background: "linear-gradient(135deg, #d97706, #f59e0b)" }}>
               Check Document
             </button>
           </div>
-
           <div className="flex-1 overflow-y-auto p-2 space-y-2">
             {issues.map((issue, i) => (
-              <div
-                key={i}
-                className="rounded-xl p-2.5 border border-white/[0.07] cursor-pointer"
-                style={{ background: "hsl(220 30% 12%)" }}
-              >
-                <span
-                  className="inline-block text-[9px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded mb-1.5 border"
-                  style={{ color: issue.typeColor, borderColor: issue.typeColor + "40", background: issue.typeColor + "18" }}
-                >
-                  {issue.type}
-                </span>
-                <div className="text-[11px] text-white/40 line-through bg-white/5 px-1.5 py-1 rounded border border-dashed border-white/10 mb-1">
-                  {issue.original}
-                </div>
-                <div
-                  className="text-[11px] px-1.5 py-1 rounded border font-medium mb-1"
-                  style={{ background: "rgba(34,197,94,0.12)", borderColor: "rgba(34,197,94,0.25)", color: "#86efac" }}
-                >
-                  {issue.suggestion}
-                </div>
+              <div key={i} className="rounded-xl p-2.5 border border-white/[0.07] cursor-pointer" style={{ background: "hsl(220 30% 12%)" }}>
+                <span className="inline-block text-[9px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded mb-1.5 border" style={{ color: issue.typeColor, borderColor: issue.typeColor + "40", background: issue.typeColor + "18" }}>{issue.type}</span>
+                <div className="text-[11px] text-white/40 line-through bg-white/5 px-1.5 py-1 rounded border border-dashed border-white/10 mb-1">{issue.original}</div>
+                <div className="text-[11px] px-1.5 py-1 rounded border font-medium mb-1" style={{ background: "rgba(34,197,94,0.12)", borderColor: "rgba(34,197,94,0.25)", color: "#86efac" }}>{issue.suggestion}</div>
                 <p className="text-[10px] text-white/28 leading-relaxed italic truncate mb-1.5">{issue.context}</p>
-                <button
-                  className="w-full text-[10px] py-1 rounded-lg font-medium text-green-300 border border-green-500/25"
-                  style={{ background: "rgba(34,197,94,0.08)" }}
-                >
-                  Apply fix
-                </button>
+                <button className="w-full text-[10px] py-1 rounded-lg font-medium text-green-300 border border-green-500/25" style={{ background: "rgba(34,197,94,0.08)" }}>Apply fix</button>
               </div>
             ))}
           </div>
-
           <div className="p-2 border-t border-white/10">
-            <button className="w-full text-[10px] py-1.5 rounded-lg font-medium text-white/50 border border-white/10">
-              Apply all 3 corrections
-            </button>
+            <button className="w-full text-[10px] py-1.5 rounded-lg font-medium text-white/50 border border-white/10">Apply all 3 corrections</button>
           </div>
         </div>
       </div>
@@ -288,43 +213,22 @@ export default function LandingPage() {
 
   useEffect(() => {
     const ctx = gsap.context(() => {
-      gsap.fromTo(
-        ".hero-element",
-        { y: 40, opacity: 0 },
-        { y: 0, opacity: 1, duration: 1.2, stagger: 0.15, ease: "power3.out", delay: 0.2 }
-      );
+      gsap.fromTo(".hero-element", { y: 40, opacity: 0 }, { y: 0, opacity: 1, duration: 1.2, stagger: 0.15, ease: "power3.out", delay: 0.2 });
 
       if (parallaxTextRef.current) {
-        gsap.fromTo(
-          parallaxTextRef.current,
-          { x: "4vw" },
-          {
-            x: "-4vw",
-            ease: "none",
-            scrollTrigger: {
-              trigger: parallaxTextRef.current,
-              start: "top bottom",
-              end: "bottom top",
-              scrub: 1,
-            },
-          }
-        );
+        gsap.fromTo(parallaxTextRef.current, { x: "4vw" }, {
+          x: "-4vw", ease: "none",
+          scrollTrigger: { trigger: parallaxTextRef.current, start: "top bottom", end: "bottom top", scrub: 1 },
+        });
       }
 
-      gsap.fromTo(
-        ".feature-card",
-        { y: 50, opacity: 0 },
-        {
-          y: 0, opacity: 1, duration: 0.8, stagger: 0.1, ease: "power2.out",
-          scrollTrigger: { trigger: ".feature-grid", start: "top 80%" },
-        }
-      );
+      gsap.fromTo(".feature-card", { y: 50, opacity: 0 }, {
+        y: 0, opacity: 1, duration: 0.8, stagger: 0.1, ease: "power2.out",
+        scrollTrigger: { trigger: ".feature-grid", start: "top 80%" },
+      });
 
       gsap.utils.toArray(".fade-up").forEach((el: any) => {
-        gsap.fromTo(el, { y: 30, opacity: 0 }, {
-          y: 0, opacity: 1, duration: 0.8, ease: "power2.out",
-          scrollTrigger: { trigger: el, start: "top 85%" },
-        });
+        gsap.fromTo(el, { y: 30, opacity: 0 }, { y: 0, opacity: 1, duration: 0.8, ease: "power2.out", scrollTrigger: { trigger: el, start: "top 85%" } });
       });
     }, mainRef);
 
@@ -334,8 +238,8 @@ export default function LandingPage() {
   return (
     <main
       ref={mainRef}
-      className="min-h-screen overflow-x-hidden selection:bg-amber-400/30 selection:text-amber-900"
-      style={{ background: "hsl(40 10% 100%)", color: "hsl(25 20% 12%)" }}
+      className="min-h-screen overflow-x-hidden selection:bg-amber-500/25 selection:text-white"
+      style={{ background: "hsl(30 6% 8%)", color: "hsl(40 20% 92%)" }}
     >
 
       {/* ── 1. HERO ── */}
@@ -343,8 +247,8 @@ export default function LandingPage() {
         className="relative min-h-[100dvh] flex flex-col items-center justify-center pt-20 pb-16 px-6 sm:px-12 text-center overflow-hidden"
         style={{
           background: `
-            radial-gradient(ellipse 80% 50% at 50% -10%, rgba(217,119,6,0.08) 0%, transparent 60%),
-            hsl(40 10% 100%)
+            radial-gradient(ellipse 70% 45% at 50% -5%, rgba(217,119,6,0.18) 0%, transparent 65%),
+            hsl(30 6% 8%)
           `,
         }}
       >
@@ -355,18 +259,18 @@ export default function LandingPage() {
           <div
             className="hero-element inline-flex items-center gap-2 px-4 py-1.5 rounded-full backdrop-blur-sm text-sm font-medium mb-4"
             style={{
-              border: "1px solid rgba(217,119,6,0.30)",
-              background: "rgba(217,119,6,0.12)",
-              color: "rgba(120,53,15,0.85)",
+              border: "1px solid rgba(251,191,36,0.25)",
+              background: "rgba(120,53,15,0.35)",
+              color: "rgba(253,230,138,0.82)",
             }}
           >
-            <Sparkles className="w-3.5 h-3.5" style={{ color: "rgba(217,119,6,0.75)" }} />
+            <Sparkles className="w-3.5 h-3.5" style={{ color: "rgba(251,191,36,0.72)" }} />
             <span>Whimsical Writer 2.0 is live</span>
           </div>
 
           <h1
             className="hero-element text-5xl sm:text-7xl md:text-8xl font-serif font-bold tracking-tight leading-[1.1]"
-            style={{ color: "hsl(25 50% 8%)" }}
+            style={{ color: "#f5f0e8" }}
           >
             Write like you{" "}
             <br className="hidden sm:block" />
@@ -385,7 +289,7 @@ export default function LandingPage() {
 
           <p
             className="hero-element max-w-2xl mx-auto text-xl sm:text-2xl font-light leading-relaxed"
-            style={{ color: "rgba(50,35,20,0.65)" }}
+            style={{ color: "rgba(240,230,210,0.65)" }}
           >
             Your AI writing companion — for drafts, stories, and worlds worth building.
             Never interrupts, always listens.
@@ -393,21 +297,21 @@ export default function LandingPage() {
 
           <div className="hero-element flex flex-col sm:flex-row items-center justify-center gap-4 pt-4">
             <button
-              className="inline-flex items-center justify-center rounded-full px-8 h-14 text-base font-semibold text-white transition-all hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600"
+              className="inline-flex items-center justify-center rounded-full px-8 h-14 text-base font-semibold text-white transition-all hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
               style={{
                 background: "linear-gradient(135deg, #d97706 0%, #f59e0b 100%)",
-                boxShadow: "0 4px 24px rgba(217,119,6,0.32)",
+                boxShadow: "0 4px 28px rgba(217,119,6,0.40)",
               }}
               onClick={() => setLocation("/sign-up")}
             >
               Start writing free <ArrowRight className="ml-2 w-4 h-4" />
             </button>
             <button
-              className="inline-flex items-center justify-center rounded-full px-8 h-14 text-base font-medium transition-all hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600"
+              className="inline-flex items-center justify-center rounded-full px-8 h-14 text-base font-medium transition-all hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
               style={{
-                border: "1px solid rgba(217,119,6,0.35)",
-                color: "rgba(120,53,15,0.90)",
-                background: "rgba(217,119,6,0.07)",
+                border: "1px solid rgba(251,191,36,0.30)",
+                color: "rgba(253,230,138,0.82)",
+                background: "rgba(120,53,15,0.20)",
               }}
               onClick={() => document.getElementById("features")?.scrollIntoView({ behavior: "smooth" })}
             >
@@ -419,8 +323,8 @@ export default function LandingPage() {
 
       {/* ── 2. PARALLAX TEXT ── */}
       <section
-        className="py-24 sm:py-32 overflow-hidden border-t border-amber-200/50"
-        style={{ background: "hsl(40 10% 97%)" }}
+        className="py-24 sm:py-32 overflow-hidden border-t border-white/5"
+        style={{ background: "hsl(30 5% 10%)" }}
       >
         <div className="px-8 sm:px-16 w-full">
           <h2
@@ -443,10 +347,7 @@ export default function LandingPage() {
       <section className="py-24 sm:py-32 px-6 sm:px-12 max-w-7xl mx-auto">
         <div className="grid md:grid-cols-2 gap-16 items-center">
           <div className="fade-up space-y-6 order-2 md:order-1">
-            <h3
-              className="text-3xl sm:text-5xl font-serif font-bold leading-tight"
-              style={{ color: "hsl(25 50% 8%)" }}
-            >
+            <h3 className="text-3xl sm:text-5xl font-serif font-bold leading-tight" style={{ color: "#f5f0e8" }}>
               A partner,{" "}
               <br />
               <span
@@ -461,7 +362,7 @@ export default function LandingPage() {
                 not an autopilot.
               </span>
             </h3>
-            <p className="text-lg leading-relaxed" style={{ color: "rgba(50,35,20,0.65)" }}>
+            <p className="text-lg leading-relaxed" style={{ color: "rgba(240,230,210,0.65)" }}>
               We believe AI shouldn't write your story for you. It should help you write yours
               better — a sounding board, a structural editor, and a world-building assistant,
               all embedded seamlessly into a distraction-free writing environment.
@@ -472,10 +373,10 @@ export default function LandingPage() {
                 { text: "Remembers lore, characters, and settings.", color: "#d97706" },
                 { text: "Suggests alternatives, never overwrites.",   color: "#b45309" },
               ].map((item, i) => (
-                <li key={i} className="flex items-center gap-3" style={{ color: "rgba(50,35,20,0.80)" }}>
+                <li key={i} className="flex items-center gap-3" style={{ color: "rgba(240,230,210,0.80)" }}>
                   <div
                     className="w-1.5 h-1.5 rounded-full shrink-0"
-                    style={{ background: item.color, boxShadow: `0 0 5px ${item.color}55` }}
+                    style={{ background: item.color, boxShadow: `0 0 6px ${item.color}88` }}
                   />
                   {item.text}
                 </li>
@@ -492,39 +393,33 @@ export default function LandingPage() {
       {/* ── 4. FEATURES GRID ── */}
       <section
         id="features"
-        className="py-24 sm:py-32 border-y border-amber-200/50"
-        style={{ background: "linear-gradient(180deg, hsl(40 8% 96%) 0%, hsl(40 5% 98%) 100%)" }}
+        className="py-24 sm:py-32 border-y border-white/5"
+        style={{ background: "linear-gradient(180deg, hsl(30 5% 10%) 0%, hsl(30 4% 9%) 100%)" }}
       >
         <div className="max-w-7xl mx-auto px-6 sm:px-12">
           <div className="text-center mb-16 fade-up">
-            <h2
-              className="text-4xl sm:text-5xl font-serif font-bold mb-6"
-              style={{ color: "hsl(25 50% 8%)" }}
-            >
-              Designed for flow
-            </h2>
-            <p className="text-xl max-w-2xl mx-auto" style={{ color: "rgba(50,35,20,0.58)" }}>
+            <h2 className="text-4xl sm:text-5xl font-serif font-bold mb-6" style={{ color: "#f5f0e8" }}>Designed for flow</h2>
+            <p className="text-xl max-w-2xl mx-auto" style={{ color: "rgba(240,230,210,0.58)" }}>
               Everything you need to finish your draft, elegantly integrated.
             </p>
           </div>
 
           <div className="feature-grid grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
             {[
-              { icon: <PenTool  className="w-6 h-6" />, title: "Intelligent Drafting",     desc: "Hit a wall? Ask the AI to brainstorm the next paragraph based on your existing context.",              from: "#b45309", to: "#92400e" },
-              { icon: <BookOpen className="w-6 h-6" />, title: "World Building Tracker",   desc: "Create interconnected wikis for your universe. Characters, lore, and locations, one click away.",     from: "#d97706", to: "#b45309" },
-              { icon: <Layout   className="w-6 h-6" />, title: "Distraction-free Canvas", desc: "A minimal, beautiful editor that fades away when you type, letting your words take centre stage.",    from: "#f59e0b", to: "#d97706" },
-              { icon: <Feather  className="w-6 h-6" />, title: "Tone Shaping",             desc: "Highlight any sentence and ask to make it more descriptive, punchier, or softer.",                   from: "#fbbf24", to: "#f59e0b" },
-              { icon: <Wand2    className="w-6 h-6" />, title: "Plot Structuring",         desc: "Outline your narrative arcs and let the AI find plot holes before you write 50,000 words.",          from: "#d97706", to: "#92400e" },
-              { icon: <Sparkles className="w-6 h-6" />, title: "Export & Share",           desc: "Generate clean PDFs, DOCX, or share web links to your drafts in a single click.",                    from: "#f59e0b", to: "#b45309" },
+              { icon: <PenTool  className="w-6 h-6" />, title: "Intelligent Drafting",     desc: "Hit a wall? Ask the AI to brainstorm the next paragraph based on your existing context.",           from: "#b45309", to: "#92400e" },
+              { icon: <BookOpen className="w-6 h-6" />, title: "World Building Tracker",   desc: "Create interconnected wikis for your universe. Characters, lore, and locations, one click away.",  from: "#d97706", to: "#b45309" },
+              { icon: <Layout   className="w-6 h-6" />, title: "Distraction-free Canvas", desc: "A minimal, beautiful editor that fades away when you type, letting your words take centre stage.", from: "#f59e0b", to: "#d97706" },
+              { icon: <Feather  className="w-6 h-6" />, title: "Tone Shaping",             desc: "Highlight any sentence and ask to make it more descriptive, punchier, or softer.",                from: "#fbbf24", to: "#f59e0b" },
+              { icon: <Wand2    className="w-6 h-6" />, title: "Plot Structuring",         desc: "Outline your narrative arcs and let the AI find plot holes before you write 50,000 words.",       from: "#d97706", to: "#92400e" },
+              { icon: <Sparkles className="w-6 h-6" />, title: "Export & Share",           desc: "Generate clean PDFs, DOCX, or share web links to your drafts in a single click.",                 from: "#f59e0b", to: "#b45309" },
             ].map((f, i) => (
               <div
                 key={i}
-                className="feature-card group relative p-8 rounded-2xl border bg-white hover:border-amber-400/60 transition-all duration-300 hover:-translate-y-1 hover:shadow-md"
-                style={{ borderColor: "rgba(180,83,9,0.18)", boxShadow: "0 1px 4px rgba(0,0,0,0.06)" }}
+                className="feature-card group relative p-8 rounded-2xl border border-white/8 bg-white/[0.03] hover:border-amber-400/40 transition-all duration-300 hover:-translate-y-1"
               >
                 <div
                   className="absolute inset-0 rounded-2xl opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none"
-                  style={{ background: `radial-gradient(ellipse at 30% 20%, ${f.from}12, transparent 70%)` }}
+                  style={{ background: `radial-gradient(ellipse at 30% 20%, ${f.from}22, transparent 70%)` }}
                 />
                 <div
                   className="w-12 h-12 rounded-xl flex items-center justify-center text-white mb-6 group-hover:scale-110 transition-transform duration-300"
@@ -532,8 +427,8 @@ export default function LandingPage() {
                 >
                   {f.icon}
                 </div>
-                <h4 className="text-xl font-semibold mb-3" style={{ color: "hsl(25 50% 8%)" }}>{f.title}</h4>
-                <p style={{ color: "rgba(50,35,20,0.58)" }} className="leading-relaxed">{f.desc}</p>
+                <h4 className="text-xl font-semibold mb-3" style={{ color: "rgba(245,240,232,0.92)" }}>{f.title}</h4>
+                <p style={{ color: "rgba(240,230,210,0.55)" }} className="leading-relaxed">{f.desc}</p>
               </div>
             ))}
           </div>
@@ -542,10 +437,7 @@ export default function LandingPage() {
 
       {/* ── 5. EMOTION SECTION ── */}
       <section className="py-32 px-6 sm:px-12 max-w-4xl mx-auto text-center fade-up">
-        <h2
-          className="text-4xl sm:text-6xl font-serif font-bold leading-tight mb-8"
-          style={{ color: "hsl(25 50% 8%)" }}
-        >
+        <h2 className="text-4xl sm:text-6xl font-serif font-bold leading-tight mb-8" style={{ color: "#f5f0e8" }}>
           Words flow better when you aren't fighting{" "}
           <span
             style={{
@@ -558,7 +450,7 @@ export default function LandingPage() {
             your tools.
           </span>
         </h2>
-        <p className="text-xl max-w-2xl mx-auto" style={{ color: "rgba(50,35,20,0.58)" }}>
+        <p className="text-xl max-w-2xl mx-auto" style={{ color: "rgba(240,230,210,0.58)" }}>
           Join novelists, screenwriters, and hobbyists who have found their creative rhythm.
         </p>
       </section>
@@ -567,30 +459,27 @@ export default function LandingPage() {
       <section className="relative py-32 px-6 sm:px-12 text-center overflow-hidden">
         <div
           className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] rounded-full blur-[130px] -z-10 pointer-events-none"
-          style={{ background: "rgba(217,119,6,0.07)" }}
+          style={{ background: "rgba(217,119,6,0.22)" }}
         />
         <div className="max-w-3xl mx-auto fade-up space-y-8">
-          <h2
-            className="text-5xl sm:text-7xl font-serif font-bold"
-            style={{ color: "hsl(25 50% 8%)" }}
-          >
+          <h2 className="text-5xl sm:text-7xl font-serif font-bold" style={{ color: "#f5f0e8" }}>
             Your next chapter awaits.
           </h2>
-          <p style={{ color: "rgba(50,35,20,0.58)" }} className="text-xl">
+          <p style={{ color: "rgba(240,230,210,0.58)" }} className="text-xl">
             Stop staring at a blank screen. Start building your world.
           </p>
           <div className="pt-8">
             <button
-              className="inline-flex items-center justify-center rounded-full px-10 h-16 text-lg font-semibold text-white transition-all hover:-translate-y-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600"
+              className="inline-flex items-center justify-center rounded-full px-10 h-16 text-lg font-semibold text-white transition-all hover:-translate-y-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
               style={{
                 background: "linear-gradient(135deg, #d97706 0%, #f59e0b 100%)",
-                boxShadow: "0 8px 36px rgba(217,119,6,0.30)",
+                boxShadow: "0 8px 40px rgba(217,119,6,0.40)",
               }}
               onClick={() => setLocation("/sign-up")}
             >
               Start writing free <ArrowRight className="ml-2 w-5 h-5" />
             </button>
-            <p className="mt-4 text-sm" style={{ color: "rgba(50,35,20,0.44)" }}>
+            <p className="mt-4 text-sm" style={{ color: "rgba(240,230,210,0.44)" }}>
               No credit card required. Free tier forever.
             </p>
           </div>
@@ -599,8 +488,8 @@ export default function LandingPage() {
 
       {/* ── 7. FOOTER ── */}
       <footer
-        className="py-12 px-6 sm:px-12 border-t text-sm"
-        style={{ background: "hsl(40 8% 96%)", borderColor: "rgba(217,119,6,0.15)", color: "rgba(50,35,20,0.50)" }}
+        className="py-12 px-6 sm:px-12 border-t border-white/5 text-sm"
+        style={{ background: "hsl(30 5% 6%)", color: "rgba(240,230,210,0.44)" }}
       >
         <div className="max-w-7xl mx-auto flex flex-col md:flex-row justify-between items-center gap-6">
           <div className="flex items-center gap-2">
@@ -610,11 +499,11 @@ export default function LandingPage() {
             >
               <Feather className="w-3.5 h-3.5 text-white" />
             </div>
-            <span className="font-semibold" style={{ color: "hsl(25 50% 12%)" }}>Whimsical Writer</span>
+            <span className="font-semibold" style={{ color: "rgba(245,240,232,0.85)" }}>Whimsical Writer</span>
           </div>
           <div className="flex gap-6">
             {["Twitter", "Discord", "Privacy", "Terms"].map(l => (
-              <a key={l} href="#" className="transition-colors hover:text-amber-800">{l}</a>
+              <a key={l} href="#" className="transition-colors hover:text-amber-300">{l}</a>
             ))}
           </div>
           <div>&copy; {new Date().getFullYear()} Whimsical Writer. All rights reserved.</div>
