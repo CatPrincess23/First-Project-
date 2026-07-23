@@ -8,6 +8,24 @@ import { ArrowRight, Sparkles, Wand2, Feather, Layout, BookOpen, PenTool } from 
 gsap.registerPlugin(ScrollTrigger);
 
 /* ─────────────────────────────────────────────────────────────
+   Single black token — used everywhere
+───────────────────────────────────────────────────────────── */
+const BG = "hsl(30 5% 7%)";
+const BG_FOOTER = "hsl(30 4% 5%)";
+
+/* ─────────────────────────────────────────────────────────────
+   Shiny gold gradient — shared style factory
+───────────────────────────────────────────────────────────── */
+const shinyGold: React.CSSProperties = {
+  backgroundImage: "linear-gradient(90deg, #92400e 0%, #d97706 18%, #fde68a 38%, #fbbf24 50%, #fde68a 62%, #d97706 82%, #92400e 100%)",
+  backgroundSize: "300% auto",
+  WebkitBackgroundClip: "text",
+  backgroundClip: "text",
+  color: "transparent",
+  animation: "goldShimmer 5s linear infinite",
+};
+
+/* ─────────────────────────────────────────────────────────────
    Particle canvas — gold ramp, additive on warm black
 ───────────────────────────────────────────────────────────── */
 const HeroCanvas = () => {
@@ -15,7 +33,6 @@ const HeroCanvas = () => {
 
   useEffect(() => {
     if (!containerRef.current) return;
-
     const testCanvas = document.createElement("canvas");
     const gl = testCanvas.getContext("webgl2") || testCanvas.getContext("webgl");
     if (!gl) return;
@@ -35,7 +52,6 @@ const HeroCanvas = () => {
     const colors    = new Float32Array(particleCount * 3);
     const scales    = new Float32Array(particleCount);
 
-    // Near-black warm → dark amber → bright gold (additive glow on dark)
     const cDeep = new THREE.Color(0x1c0800);
     const cMid  = new THREE.Color(0x92400e);
     const cPale = new THREE.Color(0xfbbf24);
@@ -47,14 +63,9 @@ const HeroCanvas = () => {
       positions[i3]     = Math.cos(theta) * radius;
       positions[i3 + 1] = (Math.random() - 0.5) * 55;
       positions[i3 + 2] = Math.sin(theta) * radius;
-
       const t = Math.random();
-      const c = t < 0.45
-        ? cDeep.clone().lerp(cMid,  t / 0.45)
-        : cMid.clone().lerp(cPale, (t - 0.45) / 0.55);
-      colors[i3]     = c.r;
-      colors[i3 + 1] = c.g;
-      colors[i3 + 2] = c.b;
+      const c = t < 0.45 ? cDeep.clone().lerp(cMid, t / 0.45) : cMid.clone().lerp(cPale, (t - 0.45) / 0.55);
+      colors[i3] = c.r; colors[i3 + 1] = c.g; colors[i3 + 2] = c.b;
       scales[i] = Math.random() * 0.55 + 0.1;
     }
 
@@ -65,9 +76,7 @@ const HeroCanvas = () => {
     const material = new THREE.ShaderMaterial({
       uniforms: { time: { value: 0 } },
       vertexShader: `
-        attribute float scale;
-        varying vec3 vColor;
-        uniform float time;
+        attribute float scale; varying vec3 vColor; uniform float time;
         void main() {
           vColor = color;
           vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
@@ -84,10 +93,7 @@ const HeroCanvas = () => {
           gl_FragColor = vec4(vColor, alpha);
         }
       `,
-      transparent: true,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      vertexColors: true,
+      transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, vertexColors: true,
     });
 
     const particles = new THREE.Points(geometry, material);
@@ -102,8 +108,7 @@ const HeroCanvas = () => {
 
     let frame = 0, time = 0;
     const animate = () => {
-      frame = requestAnimationFrame(animate);
-      time += 0.004;
+      frame = requestAnimationFrame(animate); time += 0.004;
       material.uniforms.time.value = time;
       particles.rotation.y += 0.0003 + (mouseX * 0.04 - particles.rotation.y) * 0.012;
       particles.rotation.x +=          (mouseY * 0.04 - particles.rotation.x) * 0.012;
@@ -120,22 +125,14 @@ const HeroCanvas = () => {
 
     return () => {
       window.removeEventListener("mousemove", onMouseMove);
-      window.removeEventListener("resize",    onResize);
+      window.removeEventListener("resize", onResize);
       cancelAnimationFrame(frame);
       if (containerRef.current) containerRef.current.removeChild(renderer.domElement);
-      geometry.dispose();
-      material.dispose();
-      renderer.dispose();
+      geometry.dispose(); material.dispose(); renderer.dispose();
     };
   }, []);
 
-  return (
-    <div
-      ref={containerRef}
-      className="absolute inset-0 pointer-events-none z-0 overflow-hidden"
-      style={{ opacity: 0.55, mixBlendMode: "screen" }}
-    />
-  );
+  return <div ref={containerRef} className="absolute inset-0 pointer-events-none z-0 overflow-hidden" style={{ opacity: 0.55, mixBlendMode: "screen" }} />;
 };
 
 /* ─────────────────────────────────────────────────────────────
@@ -147,19 +144,12 @@ const GrammarCheckMockup = () => {
     { type: "Grammar",  typeColor: "#fb923c", original: "was went",   suggestion: "went",    context: `"…The courier was went at…"` },
     { type: "Style",    typeColor: "#60a5fa", original: "very unique", suggestion: "unique",  context: `"…a very unique find among…"` },
   ];
-
   return (
-    <div
-      className="relative h-[520px] rounded-3xl overflow-hidden shadow-2xl border border-white/10"
-      style={{ background: "hsl(220 30% 10%)" }}
-    >
+    <div className="relative h-[520px] rounded-3xl overflow-hidden shadow-2xl border border-white/10" style={{ background: "hsl(220 30% 10%)" }}>
       <div className="h-10 flex items-center gap-2 px-4 border-b border-white/10 shrink-0" style={{ background: "hsl(220 30% 8%)" }}>
-        <span className="w-3 h-3 rounded-full bg-red-500/80" />
-        <span className="w-3 h-3 rounded-full bg-yellow-400/80" />
-        <span className="w-3 h-3 rounded-full bg-green-500/80" />
+        <span className="w-3 h-3 rounded-full bg-red-500/80" /><span className="w-3 h-3 rounded-full bg-yellow-400/80" /><span className="w-3 h-3 rounded-full bg-green-500/80" />
         <span className="ml-4 text-xs text-white/40 font-mono">The Ember Coast — Chapter 1.md</span>
       </div>
-
       <div className="flex h-[calc(100%-2.5rem)]">
         <div className="flex-1 p-5 overflow-hidden border-r border-white/10">
           <p className="text-white/90 font-serif text-base font-semibold mb-3">The Ember Coast</p>
@@ -172,16 +162,13 @@ const GrammarCheckMockup = () => {
           <span className="inline-block w-0.5 h-[1em] bg-amber-400 animate-pulse ml-0.5 mt-2 align-middle" />
           <div className="mt-4 flex items-center gap-3 text-[10px] text-white/20"><span>312 words</span><span>·</span><span>Ch. 1 of 8</span></div>
         </div>
-
         <div className="w-52 flex flex-col shrink-0" style={{ background: "hsl(220 30% 9%)" }}>
           <div className="px-3 pt-3 pb-2 border-b border-white/10">
             <div className="flex items-center justify-between mb-2">
               <span className="text-[10px] uppercase tracking-widest text-white/40 font-medium">Grammar &amp; Style</span>
               <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-orange-500/20 text-orange-300 font-semibold">3 issues</span>
             </div>
-            <button className="w-full text-[11px] font-semibold py-1.5 rounded-lg text-white" style={{ background: "linear-gradient(135deg, #d97706, #f59e0b)" }}>
-              Check Document
-            </button>
+            <button className="w-full text-[11px] font-semibold py-1.5 rounded-lg text-white" style={{ background: "linear-gradient(135deg, #d97706, #f59e0b)" }}>Check Document</button>
           </div>
           <div className="flex-1 overflow-y-auto p-2 space-y-2">
             {issues.map((issue, i) => (
@@ -231,66 +218,65 @@ export default function LandingPage() {
         gsap.fromTo(el, { y: 30, opacity: 0 }, { y: 0, opacity: 1, duration: 0.8, ease: "power2.out", scrollTrigger: { trigger: el, start: "top 85%" } });
       });
     }, mainRef);
-
     return () => ctx.revert();
   }, []);
+
+  /* Glitter specks — tiny 2-3px dots scattered around the statement */
+  const glitterDots = [
+    { top: "-18px", left:  "3%",    size: 2, op: 0.22, peak: 0.55, dur: 4.2, delay: "0s"    },
+    { top: "-10px", left:  "22%",   size: 2, op: 0.14, peak: 0.40, dur: 5.6, delay: "1.3s"  },
+    { top: "-14px", left:  "55%",   size: 3, op: 0.28, peak: 0.60, dur: 3.8, delay: "0.5s"  },
+    { top: "-16px", right: "8%",    size: 2, op: 0.18, peak: 0.48, dur: 5.1, delay: "2.1s"  },
+    { top: "20%",   left:  "-18px", size: 2, op: 0.20, peak: 0.52, dur: 4.7, delay: "0.8s"  },
+    { top: "10%",   right: "-16px", size: 3, op: 0.24, peak: 0.56, dur: 3.5, delay: "1.7s"  },
+    { top: "65%",   left:  "-14px", size: 2, op: 0.15, peak: 0.38, dur: 5.9, delay: "2.8s"  },
+    { top: "60%",   right: "-18px", size: 2, op: 0.19, peak: 0.46, dur: 4.4, delay: "0.3s"  },
+    { bottom: "-14px", left: "12%", size: 2, op: 0.21, peak: 0.50, dur: 5.3, delay: "1.9s"  },
+    { bottom: "-18px", left: "48%", size: 3, op: 0.30, peak: 0.62, dur: 4.0, delay: "0.6s"  },
+    { bottom: "-12px", right: "14%",size: 2, op: 0.16, peak: 0.42, dur: 5.7, delay: "3.2s"  },
+    { top: "35%",   left:  "5%",    size: 2, op: 0.13, peak: 0.35, dur: 6.1, delay: "2.4s"  },
+  ];
 
   return (
     <main
       ref={mainRef}
       className="min-h-screen overflow-x-hidden selection:bg-amber-500/25 selection:text-white"
-      style={{ background: "hsl(30 6% 8%)", color: "hsl(40 20% 92%)" }}
+      style={{ background: BG, color: "hsl(40 20% 92%)" }}
     >
+      {/* Global keyframes */}
+      <style>{`
+        @keyframes goldShimmer {
+          0%   { background-position: 200% center; }
+          100% { background-position: -200% center; }
+        }
+        @keyframes glitterPulse {
+          0%, 100% { opacity: var(--g-base); transform: scale(1); }
+          50%       { opacity: var(--g-peak); transform: scale(1.5); }
+        }
+      `}</style>
 
       {/* ── 1. HERO ── */}
       <section
         className="relative min-h-[100dvh] flex flex-col items-center justify-center pt-20 pb-16 px-6 sm:px-12 text-center overflow-hidden"
-        style={{
-          background: `
-            radial-gradient(ellipse 70% 45% at 50% -5%, rgba(217,119,6,0.18) 0%, transparent 65%),
-            hsl(30 6% 8%)
-          `,
-        }}
+        style={{ background: `radial-gradient(ellipse 70% 45% at 50% -5%, rgba(217,119,6,0.18) 0%, transparent 65%), ${BG}` }}
       >
         <HeroCanvas />
-
         <div className="relative z-10 max-w-4xl mx-auto space-y-8">
-          {/* Badge */}
           <div
             className="hero-element inline-flex items-center gap-2 px-4 py-1.5 rounded-full backdrop-blur-sm text-sm font-medium mb-4"
-            style={{
-              border: "1px solid rgba(251,191,36,0.25)",
-              background: "rgba(120,53,15,0.35)",
-              color: "rgba(253,230,138,0.82)",
-            }}
+            style={{ border: "1px solid rgba(251,191,36,0.25)", background: "rgba(120,53,15,0.35)", color: "rgba(253,230,138,0.82)" }}
           >
             <Sparkles className="w-3.5 h-3.5" style={{ color: "rgba(251,191,36,0.72)" }} />
             <span>Whimsical Writer 2.0 is live</span>
           </div>
 
-          <h1
-            className="hero-element text-5xl sm:text-7xl md:text-8xl font-serif font-bold tracking-tight leading-[1.1]"
-            style={{ color: "#f5f0e8" }}
-          >
+          <h1 className="hero-element text-5xl sm:text-7xl md:text-8xl font-serif font-bold tracking-tight leading-[1.1]" style={{ color: "#f5f0e8" }}>
             Write like you{" "}
             <br className="hidden sm:block" />
-            <span
-              className="italic font-light"
-              style={{
-                background: "linear-gradient(135deg, #f59e0b 0%, #d97706 50%, #fbbf24 100%)",
-                WebkitBackgroundClip: "text",
-                backgroundClip: "text",
-                color: "transparent",
-              }}
-            >
-              mean it.
-            </span>
+            <span className="italic font-light" style={shinyGold}>mean it.</span>
           </h1>
 
-          <p
-            className="hero-element max-w-2xl mx-auto text-xl sm:text-2xl font-light leading-relaxed"
-            style={{ color: "rgba(240,230,210,0.65)" }}
-          >
+          <p className="hero-element max-w-2xl mx-auto text-xl sm:text-2xl font-light leading-relaxed" style={{ color: "rgba(240,230,210,0.65)" }}>
             Your AI writing companion — for drafts, stories, and worlds worth building.
             Never interrupts, always listens.
           </p>
@@ -298,21 +284,14 @@ export default function LandingPage() {
           <div className="hero-element flex flex-col sm:flex-row items-center justify-center gap-4 pt-4">
             <button
               className="inline-flex items-center justify-center rounded-full px-8 h-14 text-base font-semibold text-white transition-all hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
-              style={{
-                background: "linear-gradient(135deg, #d97706 0%, #f59e0b 100%)",
-                boxShadow: "0 4px 28px rgba(217,119,6,0.40)",
-              }}
+              style={{ background: "linear-gradient(135deg, #d97706 0%, #fbbf24 100%)", boxShadow: "0 4px 28px rgba(217,119,6,0.45)" }}
               onClick={() => setLocation("/sign-up")}
             >
               Start writing free <ArrowRight className="ml-2 w-4 h-4" />
             </button>
             <button
               className="inline-flex items-center justify-center rounded-full px-8 h-14 text-base font-medium transition-all hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
-              style={{
-                border: "1px solid rgba(251,191,36,0.30)",
-                color: "rgba(253,230,138,0.82)",
-                background: "rgba(120,53,15,0.20)",
-              }}
+              style={{ border: "1px solid rgba(251,191,36,0.30)", color: "rgba(253,230,138,0.82)", background: "rgba(120,53,15,0.20)" }}
               onClick={() => document.getElementById("features")?.scrollIntoView({ behavior: "smooth" })}
             >
               Explore features
@@ -322,90 +301,54 @@ export default function LandingPage() {
       </section>
 
       {/* ── 2. STATEMENT ── */}
-      <style>{`
-        @keyframes twinkle {
-          0%, 100% { opacity: var(--tw-base-op, 0.30); transform: scale(1); }
-          50%       { opacity: var(--tw-peak-op, 0.70); transform: scale(1.25); }
-        }
-      `}</style>
       <section
-        className="py-14 sm:py-20 overflow-hidden border-t"
-        style={{
-          borderColor: "rgba(120,53,15,0.30)",
-          background: `
-            radial-gradient(ellipse 60% 80% at 50% 50%, rgba(120,53,15,0.22) 0%, transparent 70%),
-            hsl(30 5% 10%)
-          `,
-        }}
+        className="py-8 sm:py-12 overflow-hidden border-t"
+        style={{ borderColor: "rgba(120,53,15,0.25)", background: `radial-gradient(ellipse 55% 90% at 50% 50%, rgba(120,53,15,0.18) 0%, transparent 70%), ${BG}` }}
       >
         <div className="max-w-4xl mx-auto text-center px-6">
-          {/* Top ornament */}
-          <div className="mb-8 text-lg tracking-[0.3em]" style={{ color: "rgba(251,191,36,0.28)" }}>
-            ⸻ ✦ ⸻
-          </div>
+          <div className="mb-5 text-base tracking-[0.3em]" style={{ color: "rgba(251,191,36,0.15)" }}>⸻ ✦ ⸻</div>
 
-          {/* Glitter wrapper */}
-          <div className="relative inline-block">
-            {/* Glitter dots — absolutely positioned around the heading */}
-            {[
-              { top: "-22px",  left:  "4%",   size: 14, op: 0.38, peak: 0.72, delay: "0s",    char: "✦" },
-              { top: "-14px",  left:  "27%",  size: 10, op: 0.25, peak: 0.55, delay: "0.7s",  char: "✦" },
-              { top: "-20px",  right: "7%",   size: 16, op: 0.42, peak: 0.78, delay: "1.3s",  char: "✦" },
-              { top: "18%",    left:  "-26px", size: 11, op: 0.30, peak: 0.60, delay: "0.4s", char: "✦" },
-              { top: "15%",    right: "-22px", size: 13, op: 0.35, peak: 0.65, delay: "1.8s", char: "✦" },
-              { top: "60%",    left:  "-20px", size:  9, op: 0.22, peak: 0.50, delay: "2.2s", char: "·" },
-              { top: "55%",    right: "-24px", size: 12, op: 0.28, peak: 0.58, delay: "0.9s", char: "✦" },
-              { bottom: "-18px", left: "14%", size: 10, op: 0.32, peak: 0.62, delay: "1.5s", char: "✦" },
-              { bottom: "-22px", left: "51%", size: 15, op: 0.40, peak: 0.75, delay: "0.2s", char: "✦" },
-              { bottom: "-16px", right: "11%", size: 9, op: 0.24, peak: 0.52, delay: "2.6s", char: "·" },
-              { top: "38%",    left:  "8%",   size:  8, op: 0.20, peak: 0.45, delay: "3.1s", char: "·" },
-              { top: "42%",    right: "6%",   size: 11, op: 0.26, peak: 0.54, delay: "1.1s", char: "✦" },
-            ].map((g, i) => (
-              <span
+          {/* Glitter field — wider than the text */}
+          <div className="relative inline-block" style={{ maxWidth: "100%" }}>
+            {glitterDots.map((g, i) => (
+              <div
                 key={i}
                 aria-hidden="true"
                 style={{
                   position: "absolute",
-                  top:    g.top,
+                  top:    (g as any).top,
+                  bottom: (g as any).bottom,
                   left:   (g as any).left,
                   right:  (g as any).right,
-                  bottom: (g as any).bottom,
-                  fontSize: `${g.size}px`,
-                  color: "#fbbf24",
+                  width:  `${g.size}px`,
+                  height: `${g.size}px`,
+                  borderRadius: "50%",
+                  background: "#fbbf24",
+                  boxShadow: `0 0 ${g.size + 1}px #fbbf24`,
                   pointerEvents: "none",
-                  userSelect: "none",
-                  animation: `twinkle ${2.8 + i * 0.3}s ease-in-out infinite`,
-                  animationDelay: g.delay,
-                  ["--tw-base-op" as any]: g.op,
-                  ["--tw-peak-op" as any]: g.peak,
+                  animation: `glitterPulse ${g.dur}s ease-in-out ${g.delay} infinite`,
+                  ["--g-base" as any]: g.op,
+                  ["--g-peak" as any]: g.peak,
                   opacity: g.op,
                 }}
-              >
-                {g.char}
-              </span>
+              />
             ))}
 
             <h2
               ref={parallaxTextRef}
-              className="font-serif font-bold italic leading-tight"
+              className="font-serif font-bold italic leading-tight relative"
               style={{
                 fontSize: "clamp(2.4rem, 6vw, 6rem)",
                 letterSpacing: "-0.01em",
-                background: "linear-gradient(135deg, #fbbf24 0%, #f59e0b 40%, #d97706 70%, #fbbf24 100%)",
-                WebkitBackgroundClip: "text",
-                backgroundClip: "text",
-                color: "transparent",
-                textShadow: "0 0 80px rgba(251,191,36,0.18), 0 0 160px rgba(217,119,6,0.10)",
+                ...shinyGold,
+                textShadow: "0 0 60px rgba(251,191,36,0.15)",
               }}
             >
               The blank page is no longer lonely.
             </h2>
           </div>
 
-          {/* Bottom ornament */}
-          <div className="mt-8 text-lg tracking-[0.3em]" style={{ color: "rgba(251,191,36,0.28)" }}>
-            ⸻ ✦ ⸻
-          </div>
+          <div className="mt-5 text-base tracking-[0.3em]" style={{ color: "rgba(251,191,36,0.15)" }}>⸻ ✦ ⸻</div>
         </div>
       </section>
 
@@ -414,19 +357,8 @@ export default function LandingPage() {
         <div className="grid md:grid-cols-2 gap-16 items-center">
           <div className="fade-up space-y-6 order-2 md:order-1">
             <h3 className="text-3xl sm:text-5xl font-serif font-bold leading-tight" style={{ color: "#f5f0e8" }}>
-              A partner,{" "}
-              <br />
-              <span
-                className="italic font-light"
-                style={{
-                  background: "linear-gradient(135deg, #f59e0b, #d97706)",
-                  WebkitBackgroundClip: "text",
-                  backgroundClip: "text",
-                  color: "transparent",
-                }}
-              >
-                not an autopilot.
-              </span>
+              A partner,{" "}<br />
+              <span className="italic font-light" style={shinyGold}>not an autopilot.</span>
             </h3>
             <p className="text-lg leading-relaxed" style={{ color: "rgba(240,230,210,0.65)" }}>
               We believe AI shouldn't write your story for you. It should help you write yours
@@ -435,41 +367,28 @@ export default function LandingPage() {
             </p>
             <ul className="space-y-4 pt-2">
               {[
-                { text: "Maintains your unique voice and tone.",      color: "#f59e0b" },
-                { text: "Remembers lore, characters, and settings.", color: "#d97706" },
-                { text: "Suggests alternatives, never overwrites.",   color: "#b45309" },
+                { text: "Maintains your unique voice and tone.",      color: "#fbbf24" },
+                { text: "Remembers lore, characters, and settings.", color: "#f59e0b" },
+                { text: "Suggests alternatives, never overwrites.",   color: "#d97706" },
               ].map((item, i) => (
                 <li key={i} className="flex items-center gap-3" style={{ color: "rgba(240,230,210,0.80)" }}>
-                  <div
-                    className="w-1.5 h-1.5 rounded-full shrink-0"
-                    style={{ background: item.color, boxShadow: `0 0 6px ${item.color}88` }}
-                  />
+                  <div className="w-1.5 h-1.5 rounded-full shrink-0" style={{ background: item.color, boxShadow: `0 0 6px ${item.color}99` }} />
                   {item.text}
                 </li>
               ))}
             </ul>
           </div>
-
-          <div className="fade-up order-1 md:order-2">
-            <GrammarCheckMockup />
-          </div>
+          <div className="fade-up order-1 md:order-2"><GrammarCheckMockup /></div>
         </div>
       </section>
 
       {/* ── 4. FEATURES GRID ── */}
-      <section
-        id="features"
-        className="py-24 sm:py-32 border-y border-white/5"
-        style={{ background: "linear-gradient(180deg, hsl(30 5% 10%) 0%, hsl(30 4% 9%) 100%)" }}
-      >
+      <section id="features" className="py-24 sm:py-32 border-y border-white/5" style={{ background: BG }}>
         <div className="max-w-7xl mx-auto px-6 sm:px-12">
           <div className="text-center mb-16 fade-up">
             <h2 className="text-4xl sm:text-5xl font-serif font-bold mb-6" style={{ color: "#f5f0e8" }}>Designed for flow</h2>
-            <p className="text-xl max-w-2xl mx-auto" style={{ color: "rgba(240,230,210,0.58)" }}>
-              Everything you need to finish your draft, elegantly integrated.
-            </p>
+            <p className="text-xl max-w-2xl mx-auto" style={{ color: "rgba(240,230,210,0.58)" }}>Everything you need to finish your draft, elegantly integrated.</p>
           </div>
-
           <div className="feature-grid grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
             {[
               { icon: <PenTool  className="w-6 h-6" />, title: "Intelligent Drafting",     desc: "Hit a wall? Ask the AI to brainstorm the next paragraph based on your existing context.",           from: "#b45309", to: "#92400e" },
@@ -479,18 +398,9 @@ export default function LandingPage() {
               { icon: <Wand2    className="w-6 h-6" />, title: "Plot Structuring",         desc: "Outline your narrative arcs and let the AI find plot holes before you write 50,000 words.",       from: "#d97706", to: "#92400e" },
               { icon: <Sparkles className="w-6 h-6" />, title: "Export & Share",           desc: "Generate clean PDFs, DOCX, or share web links to your drafts in a single click.",                 from: "#f59e0b", to: "#b45309" },
             ].map((f, i) => (
-              <div
-                key={i}
-                className="feature-card group relative p-8 rounded-2xl border border-white/8 bg-white/[0.03] hover:border-amber-400/40 transition-all duration-300 hover:-translate-y-1"
-              >
-                <div
-                  className="absolute inset-0 rounded-2xl opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none"
-                  style={{ background: `radial-gradient(ellipse at 30% 20%, ${f.from}22, transparent 70%)` }}
-                />
-                <div
-                  className="w-12 h-12 rounded-xl flex items-center justify-center text-white mb-6 group-hover:scale-110 transition-transform duration-300"
-                  style={{ background: `linear-gradient(135deg, ${f.from}, ${f.to})` }}
-                >
+              <div key={i} className="feature-card group relative p-8 rounded-2xl border border-white/8 bg-white/[0.03] hover:border-amber-400/40 transition-all duration-300 hover:-translate-y-1">
+                <div className="absolute inset-0 rounded-2xl opacity-0 group-hover:opacity-100 transition-opacity duration-300 pointer-events-none" style={{ background: `radial-gradient(ellipse at 30% 20%, ${f.from}22, transparent 70%)` }} />
+                <div className="w-12 h-12 rounded-xl flex items-center justify-center text-white mb-6 group-hover:scale-110 transition-transform duration-300" style={{ background: `linear-gradient(135deg, ${f.from}, ${f.to})` }}>
                   {f.icon}
                 </div>
                 <h4 className="text-xl font-semibold mb-3" style={{ color: "rgba(245,240,232,0.92)" }}>{f.title}</h4>
@@ -505,16 +415,7 @@ export default function LandingPage() {
       <section className="py-32 px-6 sm:px-12 max-w-4xl mx-auto text-center fade-up">
         <h2 className="text-4xl sm:text-6xl font-serif font-bold leading-tight mb-8" style={{ color: "#f5f0e8" }}>
           Words flow better when you aren't fighting{" "}
-          <span
-            style={{
-              background: "linear-gradient(135deg, #f59e0b, #d97706)",
-              WebkitBackgroundClip: "text",
-              backgroundClip: "text",
-              color: "transparent",
-            }}
-          >
-            your tools.
-          </span>
+          <span className="italic font-light" style={shinyGold}>your tools.</span>
         </h2>
         <p className="text-xl max-w-2xl mx-auto" style={{ color: "rgba(240,230,210,0.58)" }}>
           Join novelists, screenwriters, and hobbyists who have found their creative rhythm.
@@ -523,46 +424,28 @@ export default function LandingPage() {
 
       {/* ── 6. FINAL CTA ── */}
       <section className="relative py-32 px-6 sm:px-12 text-center overflow-hidden">
-        <div
-          className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] rounded-full blur-[130px] -z-10 pointer-events-none"
-          style={{ background: "rgba(217,119,6,0.22)" }}
-        />
+        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] rounded-full blur-[130px] -z-10 pointer-events-none" style={{ background: "rgba(217,119,6,0.22)" }} />
         <div className="max-w-3xl mx-auto fade-up space-y-8">
-          <h2 className="text-5xl sm:text-7xl font-serif font-bold" style={{ color: "#f5f0e8" }}>
-            Your next chapter awaits.
-          </h2>
-          <p style={{ color: "rgba(240,230,210,0.58)" }} className="text-xl">
-            Stop staring at a blank screen. Start building your world.
-          </p>
+          <h2 className="text-5xl sm:text-7xl font-serif font-bold" style={{ color: "#f5f0e8" }}>Your next chapter awaits.</h2>
+          <p style={{ color: "rgba(240,230,210,0.58)" }} className="text-xl">Stop staring at a blank screen. Start building your world.</p>
           <div className="pt-8">
             <button
               className="inline-flex items-center justify-center rounded-full px-10 h-16 text-lg font-semibold text-white transition-all hover:-translate-y-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
-              style={{
-                background: "linear-gradient(135deg, #d97706 0%, #f59e0b 100%)",
-                boxShadow: "0 8px 40px rgba(217,119,6,0.40)",
-              }}
+              style={{ background: "linear-gradient(135deg, #d97706 0%, #fbbf24 100%)", boxShadow: "0 8px 40px rgba(217,119,6,0.45)" }}
               onClick={() => setLocation("/sign-up")}
             >
               Start writing free <ArrowRight className="ml-2 w-5 h-5" />
             </button>
-            <p className="mt-4 text-sm" style={{ color: "rgba(240,230,210,0.44)" }}>
-              No credit card required. Free tier forever.
-            </p>
+            <p className="mt-4 text-sm" style={{ color: "rgba(240,230,210,0.44)" }}>No credit card required. Free tier forever.</p>
           </div>
         </div>
       </section>
 
       {/* ── 7. FOOTER ── */}
-      <footer
-        className="py-12 px-6 sm:px-12 border-t border-white/5 text-sm"
-        style={{ background: "hsl(30 5% 6%)", color: "rgba(240,230,210,0.44)" }}
-      >
+      <footer className="py-12 px-6 sm:px-12 border-t border-white/5 text-sm" style={{ background: BG_FOOTER, color: "rgba(240,230,210,0.44)" }}>
         <div className="max-w-7xl mx-auto flex flex-col md:flex-row justify-between items-center gap-6">
           <div className="flex items-center gap-2">
-            <div
-              className="w-7 h-7 rounded-lg flex items-center justify-center"
-              style={{ background: "linear-gradient(135deg, #d97706, #f59e0b)" }}
-            >
+            <div className="w-7 h-7 rounded-lg flex items-center justify-center" style={{ background: "linear-gradient(135deg, #d97706, #fbbf24)" }}>
               <Feather className="w-3.5 h-3.5 text-white" />
             </div>
             <span className="font-semibold" style={{ color: "rgba(245,240,232,0.85)" }}>Whimsical Writer</span>
