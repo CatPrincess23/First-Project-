@@ -301,8 +301,8 @@ export default function LandingPage() {
 
       {/* ── 2. STATEMENT ── */}
       <section
-        className="py-8 sm:py-12 overflow-hidden border-t"
-        style={{ borderColor: "rgba(120,53,15,0.25)", background: `radial-gradient(ellipse 55% 90% at 50% 50%, rgba(120,53,15,0.18) 0%, transparent 70%), ${BG}` }}
+        className="py-8 sm:py-12 overflow-hidden"
+        style={{ background: `radial-gradient(ellipse 55% 90% at 50% 50%, rgba(120,53,15,0.18) 0%, transparent 70%), ${BG}` }}
       >
         <div className="max-w-4xl mx-auto text-center px-6">
           <div className="mb-5 text-base tracking-[0.3em]" style={{ color: "rgba(251,191,36,0.15)" }}>⸻ ✦ ⸻</div>
@@ -382,7 +382,7 @@ export default function LandingPage() {
       </section>
 
       {/* ── 4. FEATURES GRID ── */}
-      <section id="features" className="py-24 sm:py-32 border-y border-white/5" style={{ background: BG }}>
+      <section id="features" className="py-24 sm:py-32" style={{ background: BG }}>
         <div className="max-w-7xl mx-auto px-6 sm:px-12">
           <div className="text-center mb-16 fade-up">
             <h2 className="text-4xl sm:text-5xl font-serif font-bold mb-6" style={{ color: "#f5f0e8" }}>Designed for flow</h2>
@@ -441,7 +441,7 @@ export default function LandingPage() {
       </section>
 
       {/* ── 7. FOOTER ── */}
-      <footer className="py-12 px-6 sm:px-12 border-t border-white/5 text-sm" style={{ background: BG_FOOTER, color: "rgba(240,230,210,0.44)" }}>
+      <footer className="py-12 px-6 sm:px-12 text-sm" style={{ background: BG_FOOTER, color: "rgba(240,230,210,0.44)" }}>
         <div className="max-w-7xl mx-auto flex flex-col md:flex-row justify-between items-center gap-6">
           <div className="flex items-center gap-2">
             <div className="w-7 h-7 rounded-lg flex items-center justify-center" style={{ background: "linear-gradient(135deg, #d97706, #fbbf24)" }}>
