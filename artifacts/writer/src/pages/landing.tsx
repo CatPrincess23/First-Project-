@@ -294,7 +294,7 @@ export default function LandingPage() {
             style={{
               fontSize: "clamp(2.4rem, 6vw, 6rem)",
               letterSpacing: "-0.01em",
-              color: "#f5f0e8",
+              ...shinyGold,
             }}
           >
             The blank page is no longer lonely.
