@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" fill="none">
+  <!-- Whimsical Writer mascot: Nib the moth -->
+  <!-- Designed as a craft object, not AI-generated -->
+
+  <!-- Left wing — shaped like an open manuscript page -->
+  <path d="M98 90 C80 72, 42 68, 22 82 C10 90, 8 105, 16 116 C26 130, 52 132, 72 122 C86 115, 96 104, 98 96 Z" fill="#EDE8E0" stroke="#1a1f35" stroke-width="1.5"/>
+  <!-- Left wing calligraphic vein lines -->
+  <path d="M44 80 C46 92, 48 104, 52 116" stroke="#1a1f35" stroke-width="0.8" stroke-linecap="round" opacity="0.5"/>
+  <path d="M62 76 C60 90, 58 104, 60 118" stroke="#1a1f35" stroke-width="0.8" stroke-linecap="round" opacity="0.5"/>
+  <path d="M26 94 C40 96, 58 96, 76 92" stroke="#1a1f35" stroke-width="0.6" stroke-linecap="round" opacity="0.4"/>
+  <path d="M22 106 C38 106, 58 106, 80 104" stroke="#1a1f35" stroke-width="0.6" stroke-linecap="round" opacity="0.4"/>
+  <!-- Left lower wing -->
+  <path d="M97 100 C82 108, 58 118, 46 132 C38 142, 44 154, 58 154 C72 154, 86 142, 93 130 C98 120, 98 108, 97 100 Z" fill="#DDD8CF" stroke="#1a1f35" stroke-width="1.5"/>
+  <!-- Left lower wing lavender inner glow -->
+  <path d="M85 116 C76 124, 66 134, 64 144" stroke="#a78bfa" stroke-width="1.2" stroke-linecap="round" opacity="0.6"/>
+
+  <!-- Right wing — mirror of left -->
+  <path d="M102 90 C120 72, 158 68, 178 82 C190 90, 192 105, 184 116 C174 130, 148 132, 128 122 C114 115, 104 104, 102 96 Z" fill="#EDE8E0" stroke="#1a1f35" stroke-width="1.5"/>
+  <!-- Right wing calligraphic vein lines -->
+  <path d="M156 80 C154 92, 152 104, 148 116" stroke="#1a1f35" stroke-width="0.8" stroke-linecap="round" opacity="0.5"/>
+  <path d="M138 76 C140 90, 142 104, 140 118" stroke="#1a1f35" stroke-width="0.8" stroke-linecap="round" opacity="0.5"/>
+  <path d="M174 94 C160 96, 142 96, 124 92" stroke="#1a1f35" stroke-width="0.6" stroke-linecap="round" opacity="0.4"/>
+  <path d="M178 106 C162 106, 142 106, 120 104" stroke="#1a1f35" stroke-width="0.6" stroke-linecap="round" opacity="0.4"/>
+  <!-- Right lower wing -->
+  <path d="M103 100 C118 108, 142 118, 154 132 C162 142, 156 154, 142 154 C128 154, 114 142, 107 130 C102 120, 102 108, 103 100 Z" fill="#DDD8CF" stroke="#1a1f35" stroke-width="1.5"/>
+  <!-- Right lower wing lavender inner glow -->
+  <path d="M115 116 C124 124, 134 134, 136 144" stroke="#a78bfa" stroke-width="1.2" stroke-linecap="round" opacity="0.6"/>
+
+  <!-- Wing lavender inner markings (eyespots, like a real moth) -->
+  <ellipse cx="68" cy="100" rx="10" ry="7" fill="#a78bfa" opacity="0.25"/>
+  <ellipse cx="68" cy="100" rx="5" ry="3.5" fill="#a78bfa" opacity="0.35"/>
+  <ellipse cx="132" cy="100" rx="10" ry="7" fill="#a78bfa" opacity="0.25"/>
+  <ellipse cx="132" cy="100" rx="5" ry="3.5" fill="#a78bfa" opacity="0.35"/>
+
+  <!-- Body — ink-drop teardrop shape -->
+  <path d="M100 58 C92 58, 86 68, 86 82 C86 100, 92 118, 100 122 C108 118, 114 100, 114 82 C114 68, 108 58, 100 58 Z" fill="#1a1f35"/>
+  <!-- Body soft sheen -->
+  <path d="M95 64 C92 70, 90 80, 91 94" stroke="#a78bfa" stroke-width="1.5" stroke-linecap="round" opacity="0.4"/>
+
+  <!-- Eyes — small round, warm and knowing -->
+  <circle cx="94" cy="78" r="4.5" fill="#EDE8E0"/>
+  <circle cx="106" cy="78" r="4.5" fill="#EDE8E0"/>
+  <circle cx="94.8" cy="78.8" r="2.2" fill="#1a1f35"/>
+  <circle cx="106.8" cy="78.8" r="2.2" fill="#1a1f35"/>
+  <!-- Eye highlight sparkle -->
+  <circle cx="95.8" cy="77.8" r="0.7" fill="white"/>
+  <circle cx="107.8" cy="77.8" r="0.7" fill="white"/>
+
+  <!-- Left antenna — ends in ink drop -->
+  <path d="M93 63 C88 52, 80 44, 76 38" stroke="#1a1f35" stroke-width="1.4" stroke-linecap="round" fill="none"/>
+  <circle cx="75" cy="35" r="4" fill="#1a1f35"/>
+  <circle cx="75" cy="35" r="2" fill="#a78bfa" opacity="0.6"/>
+
+  <!-- Right antenna — ends in quill nib -->
+  <path d="M107 63 C112 52, 120 44, 124 38" stroke="#1a1f35" stroke-width="1.4" stroke-linecap="round" fill="none"/>
+  <!-- Quill nib tip -->
+  <path d="M121 32 L128 38 L124 45 L118 38 Z" fill="#1a1f35"/>
+  <path d="M121 32 L124 38 L128 38" stroke="#EDE8E0" stroke-width="0.6" fill="none" opacity="0.7"/>
+
+  <!-- Tiny legs (three pairs, folded close) -->
+  <path d="M91 110 C87 114, 84 118, 82 116" stroke="#1a1f35" stroke-width="1" stroke-linecap="round" opacity="0.7"/>
+  <path d="M91 105 C86 107, 83 110, 81 108" stroke="#1a1f35" stroke-width="1" stroke-linecap="round" opacity="0.7"/>
+  <path d="M109 110 C113 114, 116 118, 118 116" stroke="#1a1f35" stroke-width="1" stroke-linecap="round" opacity="0.7"/>
+  <path d="M109 105 C114 107, 117 110, 119 108" stroke="#1a1f35" stroke-width="1" stroke-linecap="round" opacity="0.7"/>
+</svg>
