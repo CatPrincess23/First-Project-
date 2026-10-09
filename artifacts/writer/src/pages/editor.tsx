@@ -1,11 +1,12 @@
 import { useState, useRef, useEffect, useCallback, useMemo, memo, useDeferredValue } from "react";
 import { useLocation } from "wouter";
 import {
-  useGetDocument, useUpdateDocument, useAiSuggest, useAiGrammarCheck, useAiGenerateImage,
+  useGetDocument, useUpdateDocument, useAiSuggest, useAiGrammarCheck,
   useAiSummarize, useAiGeneratePrologue, useAiChat, useListDocumentVersions, useCreateDocumentVersion,
-  useDeleteDocumentVersion, getGetDocumentQueryKey, getListDocumentVersionsQueryKey,
+  useDeleteDocumentVersion,
+  getGetDocumentQueryKey, getListDocumentVersionsQueryKey,
 } from "@workspace/api-client-react";
-import { AiSuggestInputType, AiImageInputSize } from "@workspace/api-client-react";
+import { AiSuggestInputType } from "@workspace/api-client-react";
 import { useQueryClient, useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -24,11 +25,19 @@ import RichTextEditor, { type RichTextEditorHandle } from "@/components/rich-tex
 import {
   ArrowLeft, Sparkles, Image as ImageIcon, CheckCircle, Save, Loader2, Wand2,
   Globe, History, FileDown, Sun, Moon, BookOpen, Target, Clock, RotateCcw, MessageCircle,
-  Plus, Trash2, ChevronRight, ChevronLeft, PanelRight, Zap,
+  Plus, Trash2, ChevronRight, ChevronLeft, ChevronUp, ChevronDown, PanelRight, Zap, KeyRound, List, Pencil, Eye, EyeOff,
+  GripVertical,
 } from "lucide-react";
 import { UserButton } from "@clerk/react";
 import { UpgradeModal } from "@/components/upgrade-modal";
 import OnboardingTour from "@/components/onboarding-tour";
+import { UserApiKeyDialog } from "@/components/user-api-key-dialog";
+import { PromptGeneratorPanel } from "@/components/prompt-generator-panel";
+import { getUserApiConfig, isUserApiKeyEnabled } from "@/lib/api-key";
+import {
+  useListChapters, useCreateChapter, useUpdateChapter, useDeleteChapter, useReorderChapters,
+  type Chapter,
+} from "@/lib/chapters-api";
 import { format } from "date-fns";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
@@ -49,6 +58,14 @@ function boundarySnippet(text: string, cutPos: number, radius = 35): string {
   if (hi < text.length) snippet = snippet + "…";
   return snippet;
 }
+
+// Stable empty array reference. Returning a fresh `[]` from a useMemo whose
+// result feeds the desktopSidebar useMemo deps would invalidate the sidebar
+// memo on every keystroke (content is in the deps), re-rendering the entire
+// ~250-line sidebar each character typed. Returning this constant keeps the
+// reference identical when there is nothing to show, so the sidebar memo stays
+// stable during typing.
+const EMPTY_SNIPPETS: readonly string[] = [];
 
 function chunkSnippet(text: string, chunkIndex: number, chunkSize: number): { first: string; last: string; start: number; end: number } {
   const rawStart = chunkIndex * chunkSize;
@@ -85,7 +102,7 @@ const ChunkSelector = memo(({
           <ChevronLeft className="w-3.5 h-3.5" />
         </Button>
         <span className="text-xs text-muted-foreground flex-1 text-center">
-          Part {safeIndex + 1} of {totalChunks}
+          Section {safeIndex + 1} of {totalChunks}
         </span>
         <Button variant="outline" size="sm" className="h-7 w-7 p-0" disabled={safeIndex >= totalChunks - 1} onClick={() => onChange(Math.min(totalChunks - 1, safeIndex + 1))}>
           <ChevronRight className="w-3.5 h-3.5" />
@@ -94,6 +111,28 @@ const ChunkSelector = memo(({
       <p className="text-[10px] text-muted-foreground mt-1 text-center line-clamp-2 leading-snug" title={snippet}>
         {snippet} <span className="opacity-60">({start.toLocaleString()}–{end.toLocaleString()})</span>
       </p>
+    </div>
+  );
+});
+
+const ChapterPicker = memo(({ chapters, activeId, onChange }: {
+  chapters: Chapter[];
+  activeId: number | null;
+  onChange: (id: number) => void;
+}) => {
+  if (chapters.length <= 1) return null;
+  return (
+    <div className="mt-2 mb-1">
+      <label className="text-[11px] text-muted-foreground mb-1 block">Chapter</label>
+      <select
+        value={activeId ?? ""}
+        onChange={(e) => onChange(Number(e.target.value))}
+        className="w-full text-xs bg-background border rounded-md px-2 py-1.5 outline-none focus:ring-1 focus:ring-primary"
+      >
+        {chapters.map((c, i) => (
+          <option key={c.id} value={c.id}>{i + 1}. {c.title || "Untitled Chapter"}</option>
+        ))}
+      </select>
     </div>
   );
 });
@@ -179,7 +218,7 @@ export default function Editor({ params }: { params: { id: string } }) {
   const { useRequest } = usePro();
   const { theme, toggleTheme } = useTheme();
 
-  const { data: aiUsage } = useQuery<{ today: { totalTokens: number; requests: number }; dailyLimit: number }>({
+  const { data: aiUsage } = useQuery<{ today: { totalTokens: number; requests: number }; dailyLimit: number; isUsingOwnKey: boolean }>({
     queryKey: ["ai-usage"],
     queryFn: async () => (await fetch("/api/ai/usage")).json(),
     staleTime: 10000,
@@ -195,7 +234,6 @@ export default function Editor({ params }: { params: { id: string } }) {
   const updateDocument = useUpdateDocument();
   const aiSuggest = useAiSuggest();
   const aiGrammar = useAiGrammarCheck();
-  const aiImage = useAiGenerateImage();
   const aiSummarize = useAiSummarize();
   const aiPrologue = useAiGeneratePrologue();
   const aiChat = useAiChat();
@@ -205,12 +243,34 @@ export default function Editor({ params }: { params: { id: string } }) {
     query: { enabled: !isNaN(documentId), queryKey: getListDocumentVersionsQueryKey(documentId) }
   });
 
+  // Chapters — the document is split into ordered chapters; the editor edits
+  // one chapter at a time (the active chapter). AI features therefore operate
+  // per-chapter rather than over the whole document.
+  const chaptersQuery = useListChapters(documentId);
+  const createChapter = useCreateChapter(documentId);
+  const updateChapter = useUpdateChapter();
+  const deleteChapter = useDeleteChapter();
+  const reorderChapters = useReorderChapters(documentId);
+  const [chapters, setChapters] = useState<Chapter[]>([]);
+  const [activeChapterId, setActiveChapterId] = useState<number | null>(null);
+  const [editingChapterId, setEditingChapterId] = useState<number | null>(null);
+  const [editingTitle, setEditingTitle] = useState("");
+  const chaptersRef = useRef<Chapter[]>([]);
+  chaptersRef.current = chapters;
+  const activeChapterIdRef = useRef<number | null>(null);
+  activeChapterIdRef.current = activeChapterId;
+  const dragChapterIdRef = useRef<number | null>(null);
+  const [dragChapterId, setDragChapterId] = useState<number | null>(null);
+
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [selectedWordCount, setSelectedWordCount] = useState(0);
   const latestHtmlRef = useRef("");
   const richEditorRef = useRef<RichTextEditorHandle>(null);
+  const editorScrollRef = useRef<HTMLDivElement>(null);
+  // Guards the scroll-to-next-chapter gesture so a single gesture can't fire twice.
+  const chapterAdvanceCooldown = useRef(false);
 
   // Push a programmatic content change into BOTH the TipTap editor (imperatively,
   // since its memo comparator skips `content` prop changes) and parent state.
@@ -230,6 +290,9 @@ export default function Editor({ params }: { params: { id: string } }) {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 
+  // Read-only distraction-free mode
+  const [readMode, setReadMode] = useState(false);
+
   // Editor readiness: only render TipTap after content is loaded
   const [editorReady, setEditorReady] = useState(false);
 
@@ -244,7 +307,7 @@ export default function Editor({ params }: { params: { id: string } }) {
   useEffect(() => { setShellReady(true); }, []);
 
   // Sidebar tabs
-  const [activeTab, setActiveTab] = useState<"grammar" | "suggest" | "ai-tools" | "image" | "history" | "chat">("grammar");
+  const [activeTab, setActiveTab] = useState<"chapters" | "grammar" | "suggest" | "ai-tools" | "image" | "history" | "chat">("chapters");
 
   // ENTITY_MAP is imported from @/lib/html (shared with the dashboard previews).
 
@@ -372,28 +435,28 @@ export default function Editor({ params }: { params: { id: string } }) {
   const [aiToolType, setAiToolType] = useState<"summary" | "prologue">("summary");
   const [isRunningAiTool, setIsRunningAiTool] = useState(false);
 
-  // Image
-  const [imagePrompt, setImagePrompt] = useState("");
-  const [imageSize, setImageSize] = useState<AiImageInputSize>(AiImageInputSize["1024x1024"]);
-  const [generatedImage, setGeneratedImage] = useState("");
-  const [isGeneratingImage, setIsGeneratingImage] = useState(false);
-  const [entityType, setEntityType] = useState<"person" | "animal" | "place" | "thing" | "">("");
-  const [entityNameInput, setEntityNameInput] = useState("");
-  const [scannedEntities, setScannedEntities] = useState<{ name: string; description: string; details: string }[]>([]);
-  const [selectedEntity, setSelectedEntity] = useState<{ name: string; description: string; details: string } | null>(null);
-  const [isScanningEntities, setIsScanningEntities] = useState(false);
+  // Image Prompt Generator (rendered via the PromptGeneratorPanel component,
+  // which manages its own state so it never re-renders the sidebar on input).
+  const getContentForPrompt = useCallback(() => contentSnapshotRef.current, []);
 
   // Chat
   const [chatMessages, setChatMessages] = useState<{ role: "user" | "assistant", content: string }[]>([]);
   const [chatInput, setChatInput] = useState("");
   const [isChatLoading, setIsChatLoading] = useState(false);
   const [chatChunkIndex, setChatChunkIndex] = useState(0);
+  // What the chat AI reads: "chapter" = only the active chapter's canvas, or
+  // "book" = the whole manuscript (in 16K-char chunks the user picks between).
+  const [chatScanMode, setChatScanMode] = useState<"chapter" | "book">("chapter");
   const [grammarChunkIndex, setGrammarChunkIndex] = useState(0);
   const [suggestChunkIndex, setSuggestChunkIndex] = useState(0);
   const [conversations, setConversations] = useState<any[]>([]);
   const [activeConversationId, setActiveConversationId] = useState<number | null>(null);
   const [isLoadingConversations, setIsLoadingConversations] = useState(false);
   const chatDocContent = useRef("");
+  // Tracks which scan source the cached chatDocContent belongs to ("book" or
+  // "chapter:<id>") so stale context from the other mode/chapter never leaks
+  // into a conversation turn.
+  const chatDocKeyRef = useRef("");
 
   // Conversation API helpers
   const apiBase = "/api";
@@ -461,33 +524,88 @@ export default function Editor({ params }: { params: { id: string } }) {
   // Version history
   const [showSaveVersionDialog, setShowSaveVersionDialog] = useState(false);
   const [versionLabel, setVersionLabel] = useState("");
-
-  // Export
+  const [showApiKeyDialog, setShowApiKeyDialog] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
+  const hasUserKey = !!getUserApiConfig() && isUserApiKeyEnabled();
 
   useEffect(() => {
-    if (document && initRef.current !== documentId) {
+    if (!document || chaptersQuery.isLoading || !chaptersQuery.data) return;
+    if (initRef.current === documentId) return;
+    setTitle(document.title);
+    setGoalWordCount(document.goalWordCount ?? null);
+    const list = chaptersQuery.data;
+    if (list.length === 0) {
+      // Lazy migration: an older (pre-chapters) document stores everything in
+      // documents.content. Seed a first chapter from that content so nothing is
+      // lost. Mark init immediately to avoid duplicate seeds on re-renders.
       initRef.current = documentId;
-      setTitle(document.title);
-      setContent(document.content);
-      latestHtmlRef.current = document.content;
-      setGoalWordCount(document.goalWordCount ?? null);
-      lastSavedRef.current = { title: document.title, content: document.content };
-      setEditorReady(true);
+      createChapter.mutate(
+        { title: "Chapter 1", content: document.content ?? "" },
+        {
+          onSuccess: (ch) => {
+            setChapters([ch]);
+            setActiveChapterId(ch.id);
+            applyEditorContent(ch.content);
+            latestHtmlRef.current = ch.content;
+            lastSavedRef.current = { title: document.title, content: ch.content };
+            setEditorReady(true);
+          },
+          onError: () => setEditorReady(true),
+        },
+      );
+      return;
     }
-  }, [document, documentId]);
+    initRef.current = documentId;
+    const sorted = [...list].sort((a, b) => a.position - b.position || a.id - b.id);
+    setChapters(sorted);
+    const first = sorted[0];
+    setActiveChapterId(first.id);
+    applyEditorContent(first.content);
+    latestHtmlRef.current = first.content;
+    lastSavedRef.current = { title: document.title, content: first.content };
+    setEditorReady(true);
+  }, [document, chaptersQuery.data, chaptersQuery.isLoading, documentId, applyEditorContent, createChapter]);
 
   const updateDocMutate = useRef(updateDocument.mutate);
   updateDocMutate.current = updateDocument.mutate;
+  const updateChapterMutate = useRef(updateChapter.mutate);
+  updateChapterMutate.current = updateChapter.mutate;
+
+  // Rebuild the full-document content (all chapters joined) so consumers that
+  // still read documents.content (dashboard word counts, world-building scans,
+  // stats) stay in sync. The active chapter uses the live `activeContent` so
+  // unsaved typing is reflected.
+  const rebuildFullContent = useCallback((activeContent: string): string => {
+    const activeId = activeChapterIdRef.current;
+    return chaptersRef.current
+      .map((c) => (c.id === activeId ? activeContent : c.content))
+      .join("\n\n");
+  }, []);
 
   const saveContent = useCallback((newTitle: string, newContent: string) => {
     if (newTitle === lastSavedRef.current.title && newContent === lastSavedRef.current.content) return;
+    const activeId = activeChapterIdRef.current;
+    const activeChapter = activeId != null ? chaptersRef.current.find((c) => c.id === activeId) : null;
+    const chapterChanged = activeChapter ? activeChapter.content !== newContent : false;
     setIsSaving(true);
+    // 1. Persist the active chapter's content (only when it changed).
+    if (activeId != null && chapterChanged) {
+      updateChapterMutate.current(
+        { id: activeId, data: { content: newContent } },
+        {
+          onSuccess: (updated) => {
+            setChapters((prev) => prev.map((c) => (c.id === updated.id ? { ...c, content: updated.content, wordCount: updated.wordCount, title: updated.title } : c)));
+          },
+        },
+      );
+    }
+    // 2. Sync the parent document (title + rebuilt full content) so stats /
+    // world / dashboard word counts reflect all chapters.
     updateDocMutate.current(
-      { id: documentId, data: { title: newTitle, content: newContent } },
+      { id: documentId, data: { title: newTitle, content: rebuildFullContent(newContent) } },
       {
         onSuccess: (updatedDoc) => {
-          lastSavedRef.current = { title: updatedDoc.title, content: updatedDoc.content };
+          lastSavedRef.current = { title: updatedDoc.title, content: newContent };
           queryClient.setQueryData(getGetDocumentQueryKey(documentId), (old: any) =>
             old ? { ...old, ...updatedDoc, updatedAt: updatedDoc.updatedAt } : old
           );
@@ -496,7 +614,7 @@ export default function Editor({ params }: { params: { id: string } }) {
         onError: () => { setIsSaving(false); toast({ title: "Failed to save", variant: "destructive" }); }
       }
     );
-  }, [documentId, queryClient, toast]);
+  }, [documentId, queryClient, toast, rebuildFullContent]);
 
   const autoSaveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
@@ -689,67 +807,6 @@ export default function Editor({ params }: { params: { id: string } }) {
     setAiToolResult("");
   };
 
-  const handleScanEntities = async () => {
-    if (!entityType || !stripHtml(content).trim() || !useRequest()) return;
-    setIsScanningEntities(true);
-    setScannedEntities([]);
-    setSelectedEntity(null);
-    try {
-      const body: Record<string, unknown> = { type: entityType, documentContent: stripHtml(content) };
-      if (entityNameInput.trim()) {
-        body.entityName = entityNameInput.trim();
-      }
-      const res = await fetch("/api/ai/scan-entities", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      });
-      if (!res.ok) throw new Error("Scan failed");
-      const data = await res.json();
-      setScannedEntities(data.entities || []);
-      if (!data.entities?.length) {
-        toast({ title: `No ${entityType}s found in the document` });
-      } else if (entityNameInput.trim() && data.entities.length === 1) {
-        setSelectedEntity(data.entities[0]);
-        setImagePrompt(data.entities[0].description + ". Fantasy illustration, detailed, artistic.");
-      }
-    } catch (e) {
-      toast({ title: (e as any)?.message || "Entity scan failed", variant: "destructive" });
-    } finally {
-      setIsScanningEntities(false);
-    }
-  };
-
-  const handleSelectEntity = (entity: { name: string; description: string; details: string }) => {
-    setSelectedEntity(entity);
-    setImagePrompt(entity.description + ". Fantasy illustration, detailed, artistic.");
-  };
-
-  const handleGenerateImage = () => {
-    if (!imagePrompt.trim() || !useRequest()) return;
-    setIsGeneratingImage(true);
-    const body: any = { prompt: imagePrompt, size: imageSize };
-    if (selectedEntity) {
-      body.entityType = entityType;
-      body.entityName = selectedEntity.name;
-      body.documentContent = stripHtml(content);
-    }
-    aiImage.mutate({ data: body }, {
-      onSuccess: (result) => {
-        const mime = (result as any).mime || "image/png";
-        setGeneratedImage(`data:${mime};base64,${result.b64_json}`);
-        setIsGeneratingImage(false);
-      },
-      onError: (e) => { setIsGeneratingImage(false); toast({ title: (e as any)?.error || "Image generation failed", variant: "destructive" }); }
-    });
-  };
-
-  const handleScanForImage = () => {
-    const excerpt = stripHtml(content).trim().slice(0, 300);
-    if (excerpt) setImagePrompt(excerpt + ". Fantasy illustration style.");
-    setSelectedEntity(null);
-  };
-
   const handleSendChat = async () => {
     if (!chatInput.trim() || !useRequest() || isChatLoading) return;
 
@@ -771,17 +828,34 @@ export default function Editor({ params }: { params: { id: string } }) {
     setChatMessages(prev => [...prev, userMsg]);
     setChatInput("");
 
-    const docContext = stripHtml(content).trim();
-    if (docContext) chatDocContent.current = docContext;
+    // What the AI reads is the user's choice: for "chapter" mode only the
+    // active chapter's canvas (live unsaved typing included); for "book" mode
+    // the whole manuscript joined across all chapters (chunked below).
+    const isBook = chatScanMode === "book";
+    const scanKey = isBook ? "book" : `chapter:${activeChapterId}`;
+    // Reset the cached context when the scan source changes (mode or chapter)
+    // so stale text from a previous source never leaks into this turn.
+    if (chatDocKeyRef.current !== scanKey) {
+      chatDocContent.current = "";
+      chatDocKeyRef.current = scanKey;
+    }
+    const rawDoc = (isBook ? stripHtml(rebuildFullContent(content)) : stripHtml(content)).trim();
+    if (rawDoc) chatDocContent.current = rawDoc;
     const fullText = chatDocContent.current || "";
-    const chunkStart = safeChunkIndex * DOC_CONTEXT_CAP;
+
+    const chunkStart = (isBook ? safeChunkIndex : safeChapterChunkIndex) * DOC_CONTEXT_CAP;
     const chunkEnd = Math.min(fullText.length, chunkStart + DOC_CONTEXT_CAP);
     const chunkText = fullText.slice(chunkStart, chunkEnd);
     const totalWords = fullText ? fullText.trim().split(/\s+/).length : 0;
     const chunkWords = chunkText ? chunkText.trim().split(/\s+/).length : 0;
-    const partLabel = chatChunks > 1 ? ` This is part ${safeChunkIndex + 1} of ${chatChunks} (characters ${chunkStart.toLocaleString()}-${chunkEnd.toLocaleString()} of ${fullText.length.toLocaleString()}, ~${chunkWords} of ~${totalWords} words). Only comment on this section unless the user asks about the whole document.` : "";
+    const partIndex = isBook ? safeChunkIndex : safeChapterChunkIndex;
+    const totalChunks = isBook ? chatChunks : chapterChatChunks;
+    const partLabel = totalChunks > 1 ? ` This is part ${partIndex + 1} of ${totalChunks} (characters ${chunkStart.toLocaleString()}-${chunkEnd.toLocaleString()} of ${fullText.length.toLocaleString()}, ~${chunkWords} of ~${totalWords} words). Only comment on this section unless the user asks about the whole document.` : "";
+    const chapterLabel = !isBook && chapters.length > 0
+      ? `The user is on chapter ${activeChapterIndex + 1} of ${chapters.length}${activeChapterTitle ? `, titled "${activeChapterTitle}"` : ""} (~${totalWords} words).`
+      : `The user's manuscript titled "${title}" (~${totalWords} words total${chapters.length > 1 ? ` across ${chapters.length} chapters` : ""}).`;
     const contextMsg = chunkText
-      ? { role: "system" as const, content: `The user's document is titled "${title}" (~${totalWords} words total). Here is the content to review — READ IT ALL:\n\n${chunkText}\n\n---\nYou have the section above.${partLabel} Give specific feedback based on the actual text: point out strengths, weaknesses, style, pacing, character development, plot structure. Quote examples. Offer concrete improvements. Be proactive — mention things the user didn't ask for if you notice something important.` }
+      ? { role: "system" as const, content: `${chapterLabel} Here is the content to review — READ IT ALL:\n\n${chunkText}\n\n---\nYou have the section above.${partLabel} Give specific feedback based on the actual text: point out strengths, weaknesses, style, pacing, character development, plot structure. Quote examples. Offer concrete improvements. Be proactive — mention things the user didn't ask for if you notice something important.` }
       : null;
 
     const messagesPayload = contextMsg ? [contextMsg, userMsg] : [userMsg];
@@ -840,8 +914,18 @@ export default function Editor({ params }: { params: { id: string } }) {
     setIsExporting(true);
     await new Promise(r => setTimeout(r, 50));
     try {
-      if (format === "pdf") await exportToPDF(title, content);
-      else await exportToDOCX(title, content);
+      const allChapters = chaptersQuery.data;
+      let combinedContent: string;
+      if (allChapters && allChapters.length > 1) {
+        combinedContent = allChapters
+          .sort((a, b) => a.position - b.position)
+          .map(ch => `<h2>${ch.title}</h2>\n${ch.content}`)
+          .join("\n\n");
+      } else {
+        combinedContent = content;
+      }
+      if (format === "pdf") await exportToPDF(title, combinedContent);
+      else await exportToDOCX(title, combinedContent);
     } catch (e) {
       toast({ title: "Export failed", variant: "destructive" });
     } finally {
@@ -853,25 +937,34 @@ export default function Editor({ params }: { params: { id: string } }) {
   const GRAMMAR_CAP = 20000;
   const SUGGEST_CAP = 8000;
   const deferredContent = useDeferredValue(content);
-  const { wordCount, docCharCount, plainText, chatChunks, grammarChunks, suggestChunks } = useMemo(() => {
+  const { wordCount, docCharCount, plainText, bookText, bookWords, chatChunks, grammarChunks, suggestChunks } = useMemo(() => {
     const text = stripHtml(deferredContent).trim();
+    // Chat scans the WHOLE manuscript (all chapters), not just the active one.
+    const book = stripHtml(rebuildFullContent(deferredContent)).trim();
     const charCount = text.length;
     return {
       wordCount: text ? text.split(/\s+/).length : 0,
       docCharCount: charCount,
       plainText: text,
-      chatChunks: Math.max(1, Math.ceil(charCount / DOC_CONTEXT_CAP)),
+      bookText: book,
+      bookWords: book ? book.split(/\s+/).length : 0,
+      chatChunks: Math.max(1, Math.ceil(book.length / DOC_CONTEXT_CAP)),
       grammarChunks: Math.max(1, Math.ceil(charCount / GRAMMAR_CAP)),
       suggestChunks: Math.max(1, Math.ceil(charCount / SUGGEST_CAP)),
     };
-  }, [deferredContent, stripHtml]);
-  const docTruncated = docCharCount > DOC_CONTEXT_CAP;
+  }, [deferredContent, stripHtml, rebuildFullContent]);
+  const docTruncated = bookText.length > DOC_CONTEXT_CAP;
   const safeChunkIndex = Math.min(chatChunkIndex, chatChunks - 1);
+  // Chapter-scan mode: chunk ONLY the active chapter's canvas (plainText) the
+  // same way book mode chunks the whole manuscript.
+  const chapterTruncated = plainText.length > DOC_CONTEXT_CAP;
+  const chapterChatChunks = Math.max(1, Math.ceil(plainText.length / DOC_CONTEXT_CAP));
+  const safeChapterChunkIndex = Math.min(chatChunkIndex, chapterChatChunks - 1);
   const safeGrammarChunkIndex = Math.min(grammarChunkIndex, grammarChunks - 1);
   const safeSuggestChunkIndex = Math.min(suggestChunkIndex, suggestChunks - 1);
 
   const grammarSnippets = useMemo(() => {
-    if (grammarErrors.length === 0) return [];
+    if (grammarErrors.length === 0) return EMPTY_SNIPPETS;
     return grammarErrors.map((err) => {
       const range = plainSpanToHtml(err.offset, err.length);
       return range ? stripHtml(content.slice(range[0], range[1])) : (err.message || "");
@@ -895,6 +988,232 @@ export default function Editor({ params }: { params: { id: string } }) {
   const stableHandleSendChat = useRefCallback(handleSendChat);
   const stableHandleRestoreVersion = useRefCallback(handleRestoreVersion);
 
+  // --- Chapter operations -----------------------------------------------------
+  const clearChapterGrammarState = useCallback(() => {
+    setGrammarErrors([]);
+    setCorrectedText("");
+    grammarStartRef.current = [];
+    grammarLenRef.current = [];
+    setChatChunkIndex(0);
+    setGrammarChunkIndex(0);
+    setSuggestChunkIndex(0);
+  }, []);
+
+  const flushSave = useCallback(() => {
+    if (autoSaveTimer.current) { clearTimeout(autoSaveTimer.current); autoSaveTimer.current = undefined; }
+    saveContent(titleRef.current, contentSnapshotRef.current);
+  }, [saveContent]);
+
+  const switchChapter = useCallback((id: number) => {
+    if (id === activeChapterIdRef.current) return;
+    const target = chaptersRef.current.find((c) => c.id === id);
+    if (!target) return;
+    setActiveChapterId(id);
+    setTimeout(() => {
+      flushSave();
+      applyEditorContent(target.content);
+      latestHtmlRef.current = target.content;
+      lastSavedRef.current = { title: titleRef.current, content: target.content };
+      clearChapterGrammarState();
+    }, 0);
+  }, [flushSave, applyEditorContent, clearChapterGrammarState]);
+
+  const addChapter = useCallback(() => {
+    flushSave();
+    const n = chaptersRef.current.length + 1;
+    createChapter.mutate(
+      { title: `Chapter ${n}`, content: "" },
+      {
+        onSuccess: (ch) => {
+          setChapters((prev) => [...prev, ch]);
+          setActiveChapterId(ch.id);
+          applyEditorContent("");
+          latestHtmlRef.current = "";
+          lastSavedRef.current = { title: titleRef.current, content: "" };
+          clearChapterGrammarState();
+          setEditingChapterId(null);
+        },
+        onError: () => toast({ title: "Failed to add chapter", variant: "destructive" }),
+      },
+    );
+  }, [flushSave, createChapter, applyEditorContent, clearChapterGrammarState, toast]);
+
+  const deleteChapterById = useCallback((id: number) => {
+    if (chaptersRef.current.length <= 1) {
+      toast({ title: "A document needs at least one chapter", variant: "destructive" });
+      return;
+    }
+    if (!confirm("Delete this chapter and its content? This cannot be undone.")) return;
+    flushSave();
+    const remaining = chaptersRef.current.filter((c) => c.id !== id);
+    deleteChapter.mutate(id, {
+      onSuccess: () => {
+        setChapters(remaining);
+        if (activeChapterIdRef.current === id) {
+          const next = remaining[0];
+          setActiveChapterId(next.id);
+          applyEditorContent(next.content);
+          latestHtmlRef.current = next.content;
+          lastSavedRef.current = { title: titleRef.current, content: next.content };
+          clearChapterGrammarState();
+        }
+        // Resync the parent document content so stats/dashboard reflect the deletion.
+        updateDocument.mutate({ id: documentId, data: { content: remaining.map((c) => c.content).join("\n\n") } });
+        queryClient.invalidateQueries({ queryKey: getGetDocumentQueryKey(documentId) });
+      },
+      onError: () => toast({ title: "Failed to delete chapter", variant: "destructive" }),
+    });
+  }, [flushSave, deleteChapter, applyEditorContent, clearChapterGrammarState, documentId, queryClient, toast, updateDocument]);
+
+  const renameChapter = useCallback((id: number, newTitle: string) => {
+    const trimmed = newTitle.trim();
+    if (!trimmed) return;
+    setChapters((prev) => prev.map((c) => (c.id === id ? { ...c, title: trimmed } : c)));
+    updateChapter.mutate({ id, data: { title: trimmed } });
+  }, [updateChapter]);
+
+  // Reorder a chapter to an arbitrary index (insertion semantics: the dragged
+  // chapter takes the target spot and every chapter after it shifts down one).
+  const reorderChapterTo = useCallback((id: number, toIndex: number) => {
+    const arr = [...chaptersRef.current];
+    const from = arr.findIndex((c) => c.id === id);
+    if (from === -1 || from === toIndex) return;
+    const [moved] = arr.splice(from, 1);
+    arr.splice(toIndex, 0, moved);
+    const reordered = arr.map((c, i) => ({ ...c, position: i }));
+    setChapters(reordered);
+    reorderChapters.mutate(reordered.map((c) => c.id));
+  }, [reorderChapters]);
+
+  const moveChapter = useCallback((id: number, dir: "up" | "down") => {
+    const arr = chaptersRef.current;
+    const idx = arr.findIndex((c) => c.id === id);
+    const to = dir === "up" ? idx - 1 : idx + 1;
+    if (idx === -1 || to < 0 || to >= arr.length) return;
+    reorderChapterTo(id, to);
+  }, [reorderChapterTo]);
+
+  // Drag-and-drop chapter reordering (HTML5 native DnD, no extra deps).
+  const dragStartOrderRef = useRef<number[]>([]);
+  const startChapterDrag = useCallback((c: Chapter, e: React.DragEvent<HTMLDivElement>) => {
+    if (editingChapterId === c.id) { e.preventDefault(); return; }
+    dragChapterIdRef.current = c.id;
+    dragStartOrderRef.current = chaptersRef.current.map((x) => x.id);
+    setDragChapterId(c.id);
+    e.dataTransfer.effectAllowed = "move";
+    e.dataTransfer.setData("text/plain", String(c.id));
+  }, [editingChapterId]);
+
+  const dragOverChapter = useCallback((e: React.DragEvent<HTMLDivElement>) => {
+    if (dragChapterIdRef.current == null) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+  }, []);
+
+  // Live preview: as the dragged chapter hovers over another one, shift it there
+  // immediately so the list reflects the resulting order while dragging.
+  const dragEnterChapter = useCallback((c: Chapter) => {
+    const drag = dragChapterIdRef.current;
+    if (drag == null || drag === c.id) return;
+    const arr = [...chaptersRef.current];
+    const from = arr.findIndex((x) => x.id === drag);
+    const to = arr.findIndex((x) => x.id === c.id);
+    if (from === -1 || to === -1 || from === to) return;
+    const [moved] = arr.splice(from, 1);
+    arr.splice(to, 0, moved);
+    setChapters(arr.map((x, i) => ({ ...x, position: i })));
+  }, []);
+
+  // Auto-scroll the chapter list while dragging near its top/bottom edge so a
+  // chapter can be dropped far beyond the currently visible viewport.
+  const autoScrollChapterDrag = useCallback((e: React.DragEvent<HTMLElement>) => {
+    if (dragChapterIdRef.current == null) return;
+    const el = e.currentTarget;
+    const rect = el.getBoundingClientRect();
+    const edge = 48;
+    if (e.clientY < rect.top + edge && el.scrollTop > 0) {
+      el.scrollTop -= 14;
+    } else if (e.clientY > rect.bottom - edge && el.scrollTop < el.scrollHeight - el.clientHeight) {
+      el.scrollTop += 14;
+    }
+  }, []);
+
+  // Persist the new order once the drag ends (fires after drop or cancel).
+  const endChapterDrag = useCallback(() => {
+    const startIds = dragStartOrderRef.current;
+    dragChapterIdRef.current = null;
+    dragStartOrderRef.current = [];
+    setDragChapterId(null);
+    const currentIds = chaptersRef.current.map((c) => c.id);
+    if (startIds.length > 0 && currentIds.length === startIds.length &&
+        currentIds.some((id, i) => id !== startIds[i])) {
+      reorderChapters.mutate(currentIds);
+    }
+  }, [reorderChapters]);
+
+  const startEditChapterTitle = useCallback((c: Chapter) => {
+    setEditingChapterId(c.id);
+    setEditingTitle(c.title);
+  }, []);
+
+  const commitEditChapterTitle = useCallback(() => {
+    if (editingChapterId != null) renameChapter(editingChapterId, editingTitle);
+    setEditingChapterId(null);
+    setEditingTitle("");
+  }, [editingChapterId, editingTitle, renameChapter]);
+
+  const stableSwitchChapter = useRefCallback(switchChapter);
+  const stableAddChapter = useRefCallback(addChapter);
+  const stableDeleteChapter = useRefCallback(deleteChapterById);
+  const stableStartEditTitle = useRefCallback(startEditChapterTitle);
+  const stableCommitEditTitle = useRefCallback(commitEditChapterTitle);
+  const stableMoveChapter = useRefCallback(moveChapter);
+  const stableRenameChapter = useRefCallback(renameChapter);
+  const stableStartChapterDrag = useRefCallback(startChapterDrag);
+  const stableDragOverChapter = useRefCallback(dragOverChapter);
+  const stableDragEnterChapter = useRefCallback(dragEnterChapter);
+  const stableEndChapterDrag = useRefCallback(endChapterDrag);
+  const stableAutoScrollChapterDrag = useRefCallback(autoScrollChapterDrag);
+
+  // Derived: the chapter following the active one (for the "continue" footer
+  // button and the scroll-to-next gesture). Cheap — chapters array is small.
+  const activeChapterIndex = chapters.findIndex((c) => c.id === activeChapterId);
+  const nextChapter = activeChapterIndex >= 0 ? chapters[activeChapterIndex + 1] : undefined;
+  const activeChapterTitle = chapters.find((c) => c.id === activeChapterId)?.title || "";
+
+  // Scroll-to-next-chapter: when the reader/writer is at the very bottom and
+  // makes another DOWNWARD gesture (mouse wheel or touch swipe), seamlessly
+  // advance to the next chapter — a continuous, book-like flow. We listen to
+  // wheel/touchend (NOT the raw scroll event) so the editor's cursor
+  // scroll-into-view while typing never falsely triggers a chapter change.
+  useEffect(() => {
+    const el = editorScrollRef.current;
+    if (!el) return;
+    const advance = () => {
+      if (chapterAdvanceCooldown.current) return;
+      const arr = chaptersRef.current;
+      const idx = arr.findIndex((c) => c.id === activeChapterIdRef.current);
+      const next = arr[idx + 1];
+      if (!next) return;
+      chapterAdvanceCooldown.current = true;
+      switchChapter(next.id);
+      // Reset to the top of the new chapter once the swapped content has painted.
+      window.requestAnimationFrame(() =>
+        window.requestAnimationFrame(() => el.scrollTo({ top: 0, behavior: "auto" })),
+      );
+      window.setTimeout(() => { chapterAdvanceCooldown.current = false; }, 700);
+    };
+    const atBottom = () => el.scrollTop + el.clientHeight >= el.scrollHeight - 8;
+    const onWheel = (e: WheelEvent) => { if (e.deltaY > 0 && atBottom()) advance(); };
+    const onTouchEnd = () => { if (atBottom()) advance(); };
+    el.addEventListener("wheel", onWheel, { passive: true });
+    el.addEventListener("touchend", onTouchEnd, { passive: true });
+    return () => {
+      el.removeEventListener("wheel", onWheel);
+      el.removeEventListener("touchend", onTouchEnd);
+    };
+  }, [switchChapter]);
+
   const desktopSidebar = useMemo(() => (
 <div className="flex shrink-0">
   <button
@@ -908,21 +1227,90 @@ export default function Editor({ params }: { params: { id: string } }) {
   <div id="tour-editor-sidebar" className="w-80 border-l bg-card flex flex-col" style={{ contain: "layout paint style" }}>
   <Tabs value={activeTab} onValueChange={(v: any) => setActiveTab(v)} className="flex flex-col h-full">
     <div className="px-3 py-2.5 border-b shrink-0">
-      <TabsList className="grid w-full grid-cols-6 h-8">
-        <TabsTrigger value="grammar" title="Grammar" className="text-xs px-1"><CheckCircle className="w-3.5 h-3.5" /></TabsTrigger>
-        <TabsTrigger value="suggest" title="AI Rewrite" className="text-xs px-1"><Sparkles className="w-3.5 h-3.5" /></TabsTrigger>
-        <TabsTrigger value="ai-tools" title="Summarize / Prologue" className="text-xs px-1"><BookOpen className="w-3.5 h-3.5" /></TabsTrigger>
-        <TabsTrigger value="image" title="Generate Image" className="text-xs px-1"><ImageIcon className="w-3.5 h-3.5" /></TabsTrigger>
-        <TabsTrigger value="chat" title="AI Chat" className="text-xs px-1"><MessageCircle className="w-3.5 h-3.5" /></TabsTrigger>
-        <TabsTrigger value="history" title="Version History" className="text-xs px-1"><History className="w-3.5 h-3.5" /></TabsTrigger>
+      <TabsList className="grid w-full grid-cols-7 h-8">
+        <TabsTrigger value="chapters" title="Chapters" className="text-xs px-1" id="tour-editor-tab-chapters"><List className="w-3.5 h-3.5" /></TabsTrigger>
+        <TabsTrigger value="grammar" title="Grammar" className="text-xs px-1" id="tour-editor-tab-grammar"><CheckCircle className="w-3.5 h-3.5" /></TabsTrigger>
+        <TabsTrigger value="suggest" title="AI Rewrite" className="text-xs px-1" id="tour-editor-tab-suggest"><Sparkles className="w-3.5 h-3.5" /></TabsTrigger>
+        <TabsTrigger value="ai-tools" title="Summarize / Prologue" className="text-xs px-1" id="tour-editor-tab-ai-tools"><BookOpen className="w-3.5 h-3.5" /></TabsTrigger>
+        <TabsTrigger value="image" title="Image Prompt Generator" className="text-xs px-1" id="tour-editor-tab-image"><ImageIcon className="w-3.5 h-3.5" /></TabsTrigger>
+        <TabsTrigger value="chat" title="AI Chat" className="text-xs px-1" id="tour-editor-tab-chat"><MessageCircle className="w-3.5 h-3.5" /></TabsTrigger>
+        <TabsTrigger value="history" title="Version History" className="text-xs px-1" id="tour-editor-tab-history"><History className="w-3.5 h-3.5" /></TabsTrigger>
       </TabsList>
     </div>
     <div className="flex-1 min-h-0" style={{ contain: "layout paint style" }}>
+      <TabsContent value="chapters" className="p-4 m-0 space-y-3 h-full overflow-y-auto" onDragOver={stableAutoScrollChapterDrag} id="tour-editor-chapters">
+        <div className="flex items-center justify-between">
+          <div>
+            <h3 className="font-medium text-sm">Chapters</h3>
+            <p className="text-xs text-muted-foreground">Table of contents for this document.</p>
+          </div>
+          <Button onClick={stableAddChapter} size="sm" className="gap-1 h-7" disabled={createChapter.isPending}>
+            {createChapter.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
+            Add
+          </Button>
+        </div>
+        <div className="flex items-center justify-between rounded-md border bg-secondary/40 px-2.5 py-1.5 text-xs">
+          <span className="font-medium text-muted-foreground">Entire book</span>
+          <span className="font-medium">{chapters.reduce((sum, c) => sum + (c.id === activeChapterId ? wordCount : c.wordCount), 0).toLocaleString()} words</span>
+        </div>
+        <p className="text-[10px] text-muted-foreground/70 text-center">Drag the <GripVertical className="w-3 h-3 inline -mt-0.5" /> and drop a chapter anywhere to reorder</p>
+        <div className="space-y-1.5" style={{ contain: "layout paint style" }}>
+          {chapters.map((c, i) => {
+            const isActive = c.id === activeChapterId;
+            const isEditing = editingChapterId === c.id;
+            const isDragging = dragChapterId === c.id;
+            const wc = isActive ? wordCount : c.wordCount;
+            return (
+              <div
+                key={c.id}
+                draggable={!isEditing}
+                onDragStart={(e) => stableStartChapterDrag(c, e)}
+                onDragOver={stableDragOverChapter}
+                onDragEnter={() => stableDragEnterChapter(c)}
+                onDragEnd={stableEndChapterDrag}
+                className={`rounded-lg border p-2 transition-colors cursor-grab active:cursor-grabbing ${isActive ? "border-primary bg-primary/5" : "border-border hover:bg-secondary/50"} ${isDragging ? "opacity-50 ring-2 ring-primary/60" : ""}`}
+                style={{ contentVisibility: "auto" }}
+              >
+                {isEditing ? (
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-xs text-muted-foreground shrink-0 w-5 text-right">{i + 1}.</span>
+                    <input
+                      autoFocus
+                      value={editingTitle}
+                      onChange={(e) => setEditingTitle(e.target.value)}
+                      onKeyDown={(e) => { if (e.key === "Enter") stableCommitEditTitle(); if (e.key === "Escape") { setEditingChapterId(null); } }}
+                      onBlur={stableCommitEditTitle}
+                      className="flex-1 text-sm bg-background border rounded px-2 py-1 outline-none focus:ring-1 focus:ring-primary min-w-0"
+                    />
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-1.5">
+                    <GripVertical className="w-3.5 h-3.5 text-muted-foreground/50 shrink-0 -ml-0.5" />
+                    <button onClick={() => stableSwitchChapter(c.id)} className="flex-1 flex items-center gap-1.5 text-left min-w-0">
+                      <span className="text-xs text-muted-foreground shrink-0 w-5 text-right">{i + 1}.</span>
+                      <span className={`text-sm truncate ${isActive ? "font-medium text-primary" : ""}`}>{c.title || "Untitled Chapter"}</span>
+                      <span className="text-[10px] text-muted-foreground shrink-0">{wc.toLocaleString()}w</span>
+                    </button>
+                    <button onClick={() => stableStartEditTitle(c)} className="text-muted-foreground/60 hover:text-foreground p-0.5 shrink-0" title="Rename"><Pencil className="w-3 h-3" /></button>
+                    <button onClick={() => stableMoveChapter(c.id, "up")} disabled={i === 0} className="text-muted-foreground/60 hover:text-foreground p-0.5 shrink-0 disabled:opacity-30" title="Move up"><ChevronUp className="w-3 h-3" /></button>
+                    <button onClick={() => stableMoveChapter(c.id, "down")} disabled={i === chapters.length - 1} className="text-muted-foreground/60 hover:text-foreground p-0.5 shrink-0 disabled:opacity-30" title="Move down"><ChevronDown className="w-3 h-3" /></button>
+                    <button onClick={() => stableDeleteChapter(c.id)} className="text-muted-foreground/60 hover:text-destructive p-0.5 shrink-0" title="Delete chapter"><Trash2 className="w-3 h-3" /></button>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+        <Button onClick={stableAddChapter} variant="outline" size="sm" className="w-full gap-1 mt-2" disabled={createChapter.isPending}>
+          <Plus className="w-3.5 h-3.5" /> Add Blank Chapter
+        </Button>
+      </TabsContent>
       <TabsContent value="grammar" className="p-4 m-0 space-y-4 h-full overflow-y-auto">
         <div>
           <h3 className="font-medium text-sm mb-1">Grammar & Style</h3>
           <p className="text-xs text-muted-foreground mb-3">Check your writing for errors and improvements.</p>
-          <ChunkSelector label={`Doc too long for one pass — grammar checks the first ${(GRAMMAR_CAP / 1000).toFixed(0)}K chars at a time. Pick which part:`} chunkIndex={safeGrammarChunkIndex} totalChunks={grammarChunks} chunkSize={GRAMMAR_CAP} docLength={docCharCount} plainText={plainText} onChange={setGrammarChunkIndex} />
+          <ChapterPicker chapters={chapters} activeId={activeChapterId} onChange={stableSwitchChapter} />
+          <ChunkSelector label={`Chapter too long for one pass — grammar checks the first ${(GRAMMAR_CAP / 1000).toFixed(0)}K chars at a time. Pick which section:`} chunkIndex={safeGrammarChunkIndex} totalChunks={grammarChunks} chunkSize={GRAMMAR_CAP} docLength={docCharCount} plainText={plainText} onChange={setGrammarChunkIndex} />
           <Button onClick={stableHandleGrammarCheck} disabled={isCheckingGrammar || !hasContent} className="w-full gap-2" size="sm">
             {isCheckingGrammar ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle className="w-3.5 h-3.5" />}
             {isCheckingGrammar ? "Checking..." : grammarChunks > 1 ? `Check Part ${safeGrammarChunkIndex + 1}` : "Check Document"}
@@ -939,8 +1327,8 @@ export default function Editor({ params }: { params: { id: string } }) {
                           <Badge variant="outline" className={`
                             capitalize text-[10px] py-0 shrink-0
                             ${err.type === "spelling" ? "border-red-500 text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/30" : ""}
-                            ${err.type === "grammar" ? "border-amber-500 text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/30" : ""}
-                            ${err.type === "punctuation" ? "border-purple-500 text-purple-600 dark:text-purple-400 bg-purple-50 dark:bg-purple-950/30" : ""}
+                            ${err.type === "grammar" ? "border-amber-400 text-amber-500 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/30" : ""}
+                            ${err.type === "punctuation" ? "border-amber-400 text-amber-500 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/30" : ""}
                             ${err.type === "style" ? "border-blue-500 text-blue-600 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/30" : ""}
                           `}>{err.type}</Badge>
                         </div>
@@ -969,7 +1357,8 @@ export default function Editor({ params }: { params: { id: string } }) {
       <TabsContent value="suggest" className="p-4 m-0 space-y-4 h-full overflow-y-auto">
         <div>
           <h3 className="font-medium text-sm mb-3">AI Rewrite</h3>
-          <ChunkSelector label={`Rewrites process the first ${(SUGGEST_CAP / 1000).toFixed(0)}K chars at a time. Pick which part:`} chunkIndex={safeSuggestChunkIndex} totalChunks={suggestChunks} chunkSize={SUGGEST_CAP} docLength={docCharCount} plainText={plainText} onChange={setSuggestChunkIndex} />
+          <ChapterPicker chapters={chapters} activeId={activeChapterId} onChange={stableSwitchChapter} />
+          <ChunkSelector label={`Rewrites process the first ${(SUGGEST_CAP / 1000).toFixed(0)}K chars at a time. Pick which section:`} chunkIndex={safeSuggestChunkIndex} totalChunks={suggestChunks} chunkSize={SUGGEST_CAP} docLength={docCharCount} plainText={plainText} onChange={setSuggestChunkIndex} />
           <div className="grid grid-cols-2 gap-2">
             {Object.values(AiSuggestInputType).map((type) => (
               <Button key={type} variant={suggestType === type ? "default" : "outline"} size="sm" onClick={() => stableHandleSuggest(type as AiSuggestInputType)} disabled={isSuggesting || !hasContent} className="capitalize text-xs">
@@ -1016,19 +1405,33 @@ export default function Editor({ params }: { params: { id: string } }) {
           </div>
         )}
       </TabsContent>
-      <TabsContent value="image" className="p-4 m-0 space-y-4 h-full overflow-y-auto">
-        <div className="p-3 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800">
-          <p className="text-xs text-amber-700 dark:text-amber-300 font-medium">Image generation is unavailable right now</p>
-          <p className="text-xs text-amber-600/70 dark:text-amber-400/70 mt-1">No image API key is configured. This feature will work once a valid API key is set up.</p>
-        </div>
+      <TabsContent value="image" className="p-4 m-0 h-full overflow-y-auto">
+        <PromptGeneratorPanel documentId={documentId} getContent={getContentForPrompt} stripHtml={stripHtml} />
       </TabsContent>
       <TabsContent value="chat" className="p-4 m-0 space-y-4 flex flex-col h-full">
         <div>
           <h3 className="font-medium text-sm mb-1">AI Chat</h3>
           <p className="text-xs text-muted-foreground mb-3">Ask questions about your writing, get feedback, or brainstorm ideas.</p>
-          {hasContent && <Badge variant="secondary" className="text-[10px] mb-2 gap-1"><BookOpen className="w-2.5 h-2.5" /> Document synced ({wordCount.toLocaleString()} words)</Badge>}
-          {docTruncated && (
-            <ChunkSelector label={`Doc too long (~${(docCharCount / 1000).toFixed(0)}K chars) — pick which part the AI reads:`} chunkIndex={safeChunkIndex} totalChunks={chatChunks} chunkSize={DOC_CONTEXT_CAP} docLength={docCharCount} plainText={plainText} onChange={setChatChunkIndex} />
+          <div className="grid grid-cols-2 gap-1 mb-2">
+            <Button variant={chatScanMode === "chapter" ? "default" : "outline"} size="sm" className="h-7 text-xs" onClick={() => { setChatScanMode("chapter"); setChatChunkIndex(0); }} title="The AI reads only the chapter on the canvas">Current chapter</Button>
+            <Button variant={chatScanMode === "book" ? "default" : "outline"} size="sm" className="h-7 text-xs" onClick={() => { setChatScanMode("book"); setChatChunkIndex(0); }} title="The AI reads the entire manuscript in chunks you can pick">Whole book</Button>
+          </div>
+          <p className="text-[11px] text-muted-foreground/80 leading-snug mb-2">Press “Current chapter” or “Whole book” so the AI scans your document before you chat — the scanned text is sent with every message.</p>
+          {chatScanMode === "book" ? (
+            <>
+              {hasContent && <Badge variant="secondary" className="text-[10px] mb-2 gap-1"><BookOpen className="w-2.5 h-2.5" /> Manuscript synced ({bookWords.toLocaleString()} words)</Badge>}
+              {docTruncated && (
+                <ChunkSelector label={`Manuscript too long (~${(bookText.length / 1000).toFixed(0)}K chars) — pick which section the AI reads:`} chunkIndex={safeChunkIndex} totalChunks={chatChunks} chunkSize={DOC_CONTEXT_CAP} docLength={bookText.length} plainText={bookText} onChange={setChatChunkIndex} />
+              )}
+            </>
+          ) : (
+            <>
+              <ChapterPicker chapters={chapters} activeId={activeChapterId} onChange={stableSwitchChapter} />
+              {hasContent && <Badge variant="secondary" className="text-[10px] mb-2 gap-1"><BookOpen className="w-2.5 h-2.5" /> Chapter {activeChapterIndex >= 0 ? activeChapterIndex + 1 : 0} synced ({wordCount.toLocaleString()} words)</Badge>}
+              {chapterTruncated && (
+                <ChunkSelector label={`This chapter is long (~${(plainText.length / 1000).toFixed(0)}K chars) — pick which section the AI reads:`} chunkIndex={safeChapterChunkIndex} totalChunks={chapterChatChunks} chunkSize={DOC_CONTEXT_CAP} docLength={plainText.length} plainText={plainText} onChange={setChatChunkIndex} />
+              )}
+            </>
           )}
         </div>
         <div className="flex items-center gap-2 shrink-0">
@@ -1098,29 +1501,90 @@ export default function Editor({ params }: { params: { id: string } }) {
   suggestion, isSuggesting, suggestType, suggestChunks, safeSuggestChunkIndex,
   isRunningAiTool, aiToolType, aiToolResult,
   chatMessages, chatInput, isChatLoading, activeConversationId, isLoadingConversations, conversations,
-  chatChunks, safeChunkIndex, docTruncated, wordCount,
+  chatChunks, safeChunkIndex, docTruncated, wordCount, bookText, bookWords,
+  chatScanMode, chapterChatChunks, safeChapterChunkIndex, chapterTruncated,
   versions, createVersion.isPending,
+  chapters, activeChapterId, editingChapterId, editingTitle, createChapter.isPending,
+  dragChapterId,
+  stableSwitchChapter, stableAddChapter, stableDeleteChapter, stableStartEditTitle, stableCommitEditTitle, stableMoveChapter,
+  stableStartChapterDrag, stableDragOverChapter, stableDragEnterChapter, stableEndChapterDrag,
+  stableAutoScrollChapterDrag,
 ]);
 
   const mobileSidebarContent = useMemo(() => (
 <div id="tour-editor-sidebar-mobile" className="h-full flex flex-col pt-14" style={{ contain: "layout paint style" }}>
   <Tabs value={activeTab} onValueChange={(v: any) => setActiveTab(v)} className="flex flex-col h-full">
     <div className="px-3 py-2.5 border-b shrink-0">
-      <TabsList className="grid w-full grid-cols-6 h-8">
-        <TabsTrigger value="grammar" title="Grammar" className="text-xs px-1"><CheckCircle className="w-3.5 h-3.5" /></TabsTrigger>
-        <TabsTrigger value="suggest" title="AI Rewrite" className="text-xs px-1"><Sparkles className="w-3.5 h-3.5" /></TabsTrigger>
-        <TabsTrigger value="ai-tools" title="Summarize / Prologue" className="text-xs px-1"><BookOpen className="w-3.5 h-3.5" /></TabsTrigger>
-        <TabsTrigger value="image" title="Generate Image" className="text-xs px-1"><ImageIcon className="w-3.5 h-3.5" /></TabsTrigger>
-        <TabsTrigger value="chat" title="AI Chat" className="text-xs px-1"><MessageCircle className="w-3.5 h-3.5" /></TabsTrigger>
-        <TabsTrigger value="history" title="Version History" className="text-xs px-1"><History className="w-3.5 h-3.5" /></TabsTrigger>
+      <TabsList className="grid w-full grid-cols-7 h-8">
+        <TabsTrigger value="chapters" title="Chapters" className="text-xs px-1" id="tour-editor-tab-chapters-mobile"><List className="w-3.5 h-3.5" /></TabsTrigger>
+        <TabsTrigger value="grammar" title="Grammar" className="text-xs px-1" id="tour-editor-tab-grammar-mobile"><CheckCircle className="w-3.5 h-3.5" /></TabsTrigger>
+        <TabsTrigger value="suggest" title="AI Rewrite" className="text-xs px-1" id="tour-editor-tab-suggest-mobile"><Sparkles className="w-3.5 h-3.5" /></TabsTrigger>
+        <TabsTrigger value="ai-tools" title="Summarize / Prologue" className="text-xs px-1" id="tour-editor-tab-ai-tools-mobile"><BookOpen className="w-3.5 h-3.5" /></TabsTrigger>
+        <TabsTrigger value="image" title="Image Prompt Generator" className="text-xs px-1" id="tour-editor-tab-image-mobile"><ImageIcon className="w-3.5 h-3.5" /></TabsTrigger>
+        <TabsTrigger value="chat" title="AI Chat" className="text-xs px-1" id="tour-editor-tab-chat-mobile"><MessageCircle className="w-3.5 h-3.5" /></TabsTrigger>
+        <TabsTrigger value="history" title="Version History" className="text-xs px-1" id="tour-editor-tab-history-mobile"><History className="w-3.5 h-3.5" /></TabsTrigger>
       </TabsList>
     </div>
     <div className="flex-1 min-h-0" style={{ contain: "layout paint style" }}>
+      <TabsContent value="chapters" className="p-4 m-0 space-y-3 h-full overflow-y-auto" onDragOver={stableAutoScrollChapterDrag} id="tour-editor-chapters-mobile">
+        <div className="flex items-center justify-between">
+          <h3 className="font-medium text-sm">Chapters</h3>
+          <Button onClick={stableAddChapter} size="sm" className="gap-1 h-7" disabled={createChapter.isPending}>
+            {createChapter.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />} Add
+          </Button>
+        </div>
+        <div className="flex items-center justify-between rounded-md border bg-secondary/40 px-2.5 py-1.5 text-xs">
+          <span className="font-medium text-muted-foreground">Entire book</span>
+          <span className="font-medium">{chapters.reduce((sum, c) => sum + (c.id === activeChapterId ? wordCount : c.wordCount), 0).toLocaleString()} words</span>
+        </div>
+        <p className="text-[10px] text-muted-foreground/70 text-center">Drag the <GripVertical className="w-3 h-3 inline -mt-0.5" /> and drop a chapter anywhere to reorder</p>
+        <div className="space-y-1.5">
+          {chapters.map((c, i) => {
+            const isActive = c.id === activeChapterId;
+            const isEditing = editingChapterId === c.id;
+            const isDragging = dragChapterId === c.id;
+            const wc = isActive ? wordCount : c.wordCount;
+            return (
+              <div
+                key={c.id}
+                draggable={!isEditing}
+                onDragStart={(e) => stableStartChapterDrag(c, e)}
+                onDragOver={stableDragOverChapter}
+                onDragEnter={() => stableDragEnterChapter(c)}
+                onDragEnd={stableEndChapterDrag}
+                className={`rounded-lg border p-2 cursor-grab active:cursor-grabbing ${isActive ? "border-primary bg-primary/5" : "border-border"} ${isDragging ? "opacity-50 ring-2 ring-primary/60" : ""}`}
+              >
+                {isEditing ? (
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-xs text-muted-foreground shrink-0 w-5 text-right">{i + 1}.</span>
+                    <input autoFocus value={editingTitle} onChange={(e) => setEditingTitle(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") stableCommitEditTitle(); if (e.key === "Escape") setEditingChapterId(null); }} onBlur={stableCommitEditTitle} className="flex-1 text-sm bg-background border rounded px-2 py-1 outline-none focus:ring-1 focus:ring-primary min-w-0" />
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-1.5">
+                    <GripVertical className="w-3.5 h-3.5 text-muted-foreground/50 shrink-0 -ml-0.5" />
+                    <button onClick={() => stableSwitchChapter(c.id)} className="flex-1 flex items-center gap-1.5 text-left min-w-0">
+                      <span className="text-xs text-muted-foreground shrink-0 w-5 text-right">{i + 1}.</span>
+                      <span className={`text-sm truncate ${isActive ? "font-medium text-primary" : ""}`}>{c.title || "Untitled Chapter"}</span>
+                      <span className="text-[10px] text-muted-foreground shrink-0">{wc.toLocaleString()}w</span>
+                    </button>
+                    <button onClick={() => stableStartEditTitle(c)} className="text-muted-foreground/60 hover:text-foreground p-0.5 shrink-0" title="Rename"><Pencil className="w-3 h-3" /></button>
+                    <button onClick={() => stableMoveChapter(c.id, "up")} disabled={i === 0} className="text-muted-foreground/60 hover:text-foreground p-0.5 shrink-0 disabled:opacity-30" title="Move up"><ChevronUp className="w-3 h-3" /></button>
+                    <button onClick={() => stableMoveChapter(c.id, "down")} disabled={i === chapters.length - 1} className="text-muted-foreground/60 hover:text-foreground p-0.5 shrink-0 disabled:opacity-30" title="Move down"><ChevronDown className="w-3 h-3" /></button>
+                    <button onClick={() => stableDeleteChapter(c.id)} className="text-muted-foreground/60 hover:text-destructive p-0.5 shrink-0" title="Delete chapter"><Trash2 className="w-3 h-3" /></button>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+        <Button onClick={stableAddChapter} variant="outline" size="sm" className="w-full gap-1 mt-2" disabled={createChapter.isPending}><Plus className="w-3.5 h-3.5" /> Add Blank Chapter</Button>
+      </TabsContent>
       <TabsContent value="grammar" className="p-4 m-0 space-y-4 h-full overflow-y-auto">
         <div>
           <h3 className="font-medium text-sm mb-1">Grammar & Style</h3>
           <p className="text-xs text-muted-foreground mb-3">Check your writing for errors and improvements.</p>
-          <ChunkSelector label={`Grammar checks the first ${(GRAMMAR_CAP / 1000).toFixed(0)}K chars at a time. Pick which part:`} chunkIndex={safeGrammarChunkIndex} totalChunks={grammarChunks} chunkSize={GRAMMAR_CAP} docLength={docCharCount} plainText={plainText} onChange={setGrammarChunkIndex} />
+          <ChapterPicker chapters={chapters} activeId={activeChapterId} onChange={stableSwitchChapter} />
+          <ChunkSelector label={`Grammar checks the first ${(GRAMMAR_CAP / 1000).toFixed(0)}K chars at a time. Pick which section:`} chunkIndex={safeGrammarChunkIndex} totalChunks={grammarChunks} chunkSize={GRAMMAR_CAP} docLength={docCharCount} plainText={plainText} onChange={setGrammarChunkIndex} />
           <Button onClick={stableHandleGrammarCheck} disabled={isCheckingGrammar || !hasContent} className="w-full gap-2" size="sm">
             {isCheckingGrammar ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle className="w-3.5 h-3.5" />}
             {isCheckingGrammar ? "Checking..." : grammarChunks > 1 ? `Check Part ${safeGrammarChunkIndex + 1}` : "Check Document"}
@@ -1131,7 +1595,8 @@ export default function Editor({ params }: { params: { id: string } }) {
       <TabsContent value="suggest" className="p-4 m-0 space-y-4 h-full overflow-y-auto">
         <div>
           <h3 className="font-medium text-sm mb-3">AI Rewrite</h3>
-          <ChunkSelector label={`Rewrites process the first ${(SUGGEST_CAP / 1000).toFixed(0)}K chars at a time. Pick which part:`} chunkIndex={safeSuggestChunkIndex} totalChunks={suggestChunks} chunkSize={SUGGEST_CAP} docLength={docCharCount} plainText={plainText} onChange={setSuggestChunkIndex} />
+          <ChapterPicker chapters={chapters} activeId={activeChapterId} onChange={stableSwitchChapter} />
+          <ChunkSelector label={`Rewrites process the first ${(SUGGEST_CAP / 1000).toFixed(0)}K chars at a time. Pick which section:`} chunkIndex={safeSuggestChunkIndex} totalChunks={suggestChunks} chunkSize={SUGGEST_CAP} docLength={docCharCount} plainText={plainText} onChange={setSuggestChunkIndex} />
           <div className="grid grid-cols-2 gap-2">
             {Object.values(AiSuggestInputType).map((type) => (
               <Button key={type} variant={suggestType === type ? "default" : "outline"} size="sm" onClick={() => stableHandleSuggest(type as AiSuggestInputType)} disabled={isSuggesting || !hasContent} className="capitalize text-xs">
@@ -1178,17 +1643,26 @@ export default function Editor({ params }: { params: { id: string } }) {
           </div>
         )}
       </TabsContent>
-      <TabsContent value="image" className="p-4 m-0 space-y-4 h-full overflow-y-auto">
-        <div className="p-3 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800">
-          <p className="text-xs text-amber-700 dark:text-amber-300 font-medium">Image generation is unavailable right now</p>
-          <p className="text-xs text-amber-600/70 dark:text-amber-400/70 mt-1">No image API key is configured.</p>
-        </div>
+      <TabsContent value="image" className="p-4 m-0 h-full overflow-y-auto">
+        <PromptGeneratorPanel documentId={documentId} getContent={getContentForPrompt} stripHtml={stripHtml} />
       </TabsContent>
       <TabsContent value="chat" className="p-4 m-0 space-y-4 flex flex-col h-full">
         <div>
           <h3 className="font-medium text-sm mb-1">AI Chat</h3>
           <p className="text-xs text-muted-foreground mb-3">Chat about your writing.</p>
-          {docTruncated && <ChunkSelector label="Doc too long — pick which part to share:" chunkIndex={safeChunkIndex} totalChunks={chatChunks} chunkSize={DOC_CONTEXT_CAP} docLength={docCharCount} plainText={plainText} onChange={setChatChunkIndex} />}
+          <div className="grid grid-cols-2 gap-1 mb-2">
+            <Button variant={chatScanMode === "chapter" ? "default" : "outline"} size="sm" className="h-7 text-xs" onClick={() => { setChatScanMode("chapter"); setChatChunkIndex(0); }}>Current chapter</Button>
+            <Button variant={chatScanMode === "book" ? "default" : "outline"} size="sm" className="h-7 text-xs" onClick={() => { setChatScanMode("book"); setChatChunkIndex(0); }}>Whole book</Button>
+          </div>
+          <p className="text-[11px] text-muted-foreground/80 leading-snug mb-2">Press “Current chapter” or “Whole book” so the AI scans your document before you chat — the scanned text is sent with every message.</p>
+          {chatScanMode === "book" ? (
+            docTruncated ? <ChunkSelector label="Manuscript too long — pick which section to share:" chunkIndex={safeChunkIndex} totalChunks={chatChunks} chunkSize={DOC_CONTEXT_CAP} docLength={bookText.length} plainText={bookText} onChange={setChatChunkIndex} /> : null
+          ) : (
+            <>
+              <ChapterPicker chapters={chapters} activeId={activeChapterId} onChange={stableSwitchChapter} />
+              {chapterTruncated && <ChunkSelector label="This chapter is long — pick which section to share:" chunkIndex={safeChapterChunkIndex} totalChunks={chapterChatChunks} chunkSize={DOC_CONTEXT_CAP} docLength={plainText.length} plainText={plainText} onChange={setChatChunkIndex} />}
+            </>
+          )}
         </div>
         <div className="flex-1 space-y-3 overflow-y-auto min-h-0" style={{ contain: "layout paint style" }}>
           {chatMessages.length === 0 && <p className="text-xs text-muted-foreground text-center py-8">Start a conversation.</p>}
@@ -1217,7 +1691,13 @@ export default function Editor({ params }: { params: { id: string } }) {
   suggestion, isSuggesting, suggestType, suggestChunks, safeSuggestChunkIndex,
   isRunningAiTool, aiToolType, aiToolResult,
   chatMessages, chatInput, isChatLoading,
-  chatChunks, safeChunkIndex, docTruncated, wordCount,
+  chatChunks, safeChunkIndex, docTruncated, wordCount, bookText, bookWords,
+  chatScanMode, chapterChatChunks, safeChapterChunkIndex, chapterTruncated,
+  chapters, activeChapterId, editingChapterId, editingTitle, createChapter.isPending,
+  dragChapterId,
+  stableSwitchChapter, stableAddChapter, stableDeleteChapter, stableStartEditTitle, stableCommitEditTitle,
+  stableStartChapterDrag, stableDragOverChapter, stableDragEnterChapter, stableEndChapterDrag,
+  stableAutoScrollChapterDrag,
 ]);
 
   if (isDocumentLoading || !shellReady) {
@@ -1229,8 +1709,16 @@ export default function Editor({ params }: { params: { id: string } }) {
   const EDITOR_TOUR_STEPS = [
     { target: "#tour-editor-title", title: "Name Your Work", description: "Give your document a title. Changes auto-save within a second after you stop typing.", placement: "bottom" as const },
     { target: "#tour-editor-textarea", title: "Your Canvas", description: "This is where the magic happens. Write freely — grammar highlights, AI suggestions, and word count tracking work in real-time.", placement: "bottom" as const },
-    { target: "#tour-editor-sidebar", title: "AI Writing Assistant", description: "Grammar check with inline highlights, AI rewrites, summarization, prologue generation, chat with the AI about your document, and image creation — all in one sidebar.", placement: "left" as const },
+    { target: "#tour-editor-chapters", title: "Chapters & Drag to Reorder", description: "Organize your manuscript with chapters — create them, rename, switch, or delete. Reorder by dragging the grip handle: drop a later chapter higher up and every chapter shifts down into place. Grammar checks and AI tools target the active chapter.", placement: "left" as const },
+    { target: "#tour-editor-readmode", title: "Read Mode", description: "Click the “Read” button to enter a distraction-free read mode. It locks editing so nothing you type or press can change your document, and hides the toolbar and AI sidebar — perfect for reviewing a finished draft. Click “Exit Read” to return to editing.", placement: "bottom" as const },
+    { target: "#tour-editor-sidebar", title: "AI Writing Assistant", description: "The AI sidebar packs five writing tools into one place — Grammar, AI Rewrite, Summarize & Prologue, an Image Prompt Generator, and AI Chat. Tap the icons along the top to switch between them.", placement: "left" as const },
+    { target: "#tour-editor-tab-grammar", title: "Grammar & Style Check", description: "Checks the active chapter for spelling, grammar, punctuation, and style issues. Problems are highlighted inline in your text (red = spelling, orange = grammar, blue = style) — click one to jump to it, click its suggestion to apply it, or hit Apply All for every correction at once.", placement: "left" as const },
+    { target: "#tour-editor-tab-suggest", title: "AI Rewrite", description: "Asks the AI to rewrite your active chapter — shorten it, expand it, refresh the wording, or keep the story moving forward. Review the suggestion and click Apply to splice it straight into your document.", placement: "left" as const },
+    { target: "#tour-editor-tab-ai-tools", title: "Summarize & Prologue", description: "Get a full summary of your manuscript, or have the AI write a brand-new prologue for it. You can append the summary to the chapter or prepend the prologue right into your book.", placement: "left" as const },
+    { target: "#tour-editor-tab-image", title: "Image Prompt Generator", description: "Turn a character, place, or prop into a detailed image prompt ready for Midjourney or DALL·E. Pick an entity from your World Building profile, or describe one manually — every attribute is woven into the final prompt, ready to copy.", placement: "left" as const },
+    { target: "#tour-editor-tab-chat", title: "AI Chat", description: "Chat with your writing assistant. First press a button — “Current chapter” or “Whole book” — to let the AI scan your document. Then ask questions, get feedback, or brainstorm. Conversations are saved so you can return to them anytime.", placement: "left" as const },
     { target: "#tour-editor-tokens", title: "AI Token Usage", description: "Track how many AI tokens you've used today. Each AI action (chat, grammar, rewrite) consumes tokens from your daily limit.", placement: "bottom" as const },
+    { target: "#tour-editor-apikey", title: "Custom API Key", description: "Choose an OpenAI-compatible provider. The app's daily token limit still applies. Toggle your stored key from the key settings dialog.", placement: "bottom" as const },
     { target: "#tour-editor-goal", title: "Set Word Count Goals", description: "Click the target icon to set a word count goal. A progress bar appears at the top of the editor to keep you motivated.", placement: "bottom" as const },
     { target: "#tour-editor-versions", title: "Version History", description: "Save snapshots of your document at any point. Restore previous versions if you want to go back to an earlier draft.", placement: "bottom" as const },
     { target: "#tour-editor-world", title: "World Building", description: "Jump straight to the world builder for this document — create character profiles, locations, and items.", placement: "bottom" as const },
@@ -1255,74 +1743,110 @@ export default function Editor({ params }: { params: { id: string } }) {
           }} className="shrink-0 text-muted-foreground">
             <ArrowLeft className="w-4 h-4" />
           </Button>
-          <Input
-            id="tour-editor-title"
-            value={title}
-            onChange={(e) => {
-              setTitle(e.target.value);
-              if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current);
-              autoSaveTimer.current = setTimeout(() => saveContent(e.target.value, contentSnapshotRef.current), 500);
-            }}
-            className="border-0 shadow-none font-serif text-lg bg-transparent px-0 focus-visible:ring-0 min-w-0"
-            placeholder="Untitled Document"
-          />
+          {readMode ? (
+            <h1 className="font-serif text-lg truncate min-w-0 text-foreground">{title || "Untitled Document"}</h1>
+          ) : (
+            <Input
+              id="tour-editor-title"
+              value={title}
+              onChange={(e) => {
+                setTitle(e.target.value);
+                if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current);
+                autoSaveTimer.current = setTimeout(() => saveContent(e.target.value, contentSnapshotRef.current), 500);
+              }}
+              className="border-0 shadow-none font-serif text-lg bg-transparent px-0 focus-visible:ring-0 min-w-0"
+              placeholder="Untitled Document"
+            />
+          )}
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          <div className="flex items-center gap-1.5 text-xs text-muted-foreground mr-1 sm:mr-2">
-            {isSaving ? <Loader2 className="w-3 h-3 animate-spin" /> : <Save className="w-3 h-3 text-green-500 dark:text-green-400" />}
-            <span className="hidden sm:inline">{isSaving ? "Saving..." : "Saved"}</span>
-            <span className="mx-1">·</span>
-            {selectedWordCount > 0 ? (
-              <span className="text-primary font-medium">{selectedWordCount.toLocaleString()} words</span>
-            ) : (
-              <span>{wordCount.toLocaleString()} words</span>
-            )}
-            {goalProgress !== null && (
-              <span className={`ml-1 font-medium ${goalProgress >= 100 ? "text-green-500 dark:text-green-400" : ""}`}>
-                / {goalWordCount?.toLocaleString()} ({goalProgress}%)
-              </span>
-            )}
-            <span className="mx-1 hidden md:inline">·</span>
-            <span id="tour-editor-tokens" className="hidden md:inline-flex items-center gap-1" title="AI tokens used today">
-              <Zap className="w-3 h-3 text-indigo-500 dark:text-indigo-400" />
-              {(aiUsage?.today.totalTokens ?? 0).toLocaleString()}
-              <span className="text-muted-foreground/70">/ {((aiUsage?.dailyLimit ?? 100000) / 1000).toFixed(0)}K</span>
-            </span>
-          </div>
+          {readMode ? (
+            <>
+              <Button variant="outline" size="sm" onClick={() => setReadMode(false)} className="h-8 gap-1.5 shrink-0" title="Exit read mode">
+                <EyeOff className="w-4 h-4" />
+                <span>Exit Read</span>
+              </Button>
+              <Button variant="ghost" size="icon" id="tour-editor-theme" onClick={toggleTheme} className="text-muted-foreground h-8 w-8">
+                {theme === "dark" ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+              </Button>
+              {clerkEnabled && <UserButton />}
+            </>
+          ) : (
+            <>
+              <Button variant="outline" size="sm" id="tour-editor-readmode" onClick={() => setReadMode(true)} className="h-8 gap-1.5 shrink-0 text-muted-foreground hover:text-foreground" title="Read mode (distraction-free)">
+                <Eye className="w-4 h-4" />
+                <span>Read</span>
+              </Button>
+              <div className="flex items-center gap-1.5 text-xs text-muted-foreground mr-1 sm:mr-2">
+                {isSaving ? <Loader2 className="w-3 h-3 animate-spin" /> : <Save className="w-3 h-3 text-green-500 dark:text-green-400" />}
+                <span className="hidden sm:inline">{isSaving ? "Saving..." : "Saved"}</span>
+                <span className="mx-1">·</span>
+                {selectedWordCount > 0 ? (
+                  <span className="text-primary font-medium">{selectedWordCount.toLocaleString()} words</span>
+                ) : (
+                  <span>{wordCount.toLocaleString()} words</span>
+                )}
+                {goalProgress !== null && (
+                  <span className={`ml-1 font-medium ${goalProgress >= 100 ? "text-green-500 dark:text-green-400" : ""}`}>
+                    / {goalWordCount?.toLocaleString()} ({goalProgress}%)
+                  </span>
+                )}
+                <span className="mx-1 hidden md:inline">·</span>
+                <span id="tour-editor-tokens" className="hidden md:inline-flex items-center gap-1" title="AI tokens used today">
+                  <Zap className="w-3 h-3 text-amber-400 dark:text-amber-300" />
+                  {(aiUsage?.today.totalTokens ?? 0).toLocaleString()}
+                  {hasUserKey || aiUsage?.isUsingOwnKey ? (
+                    <span className="text-[10px] font-medium text-emerald-600 dark:text-emerald-400">own key</span>
+                  ) : (
+                    <span className="text-muted-foreground/70">/ {((aiUsage?.dailyLimit ?? 10000) / 1000).toFixed(0)}K</span>
+                  )}
+                </span>
+                <button
+                  type="button"
+                  id="tour-editor-apikey"
+                  onClick={() => setShowApiKeyDialog(true)}
+                  className="text-muted-foreground/50 hover:text-muted-foreground transition-colors"
+                  title="API key settings"
+                >
+                  <KeyRound className="w-3 h-3" />
+                </button>
+              </div>
 
-          <Button variant="outline" size="sm" onClick={() => saveContent(title, content)} className="h-7 text-xs gap-1 hidden sm:inline-flex" disabled={isSaving}>
-            <Save className="w-3 h-3" /> Save
-          </Button>
+              <Button variant="outline" size="sm" onClick={() => saveContent(title, content)} className="h-7 text-xs gap-1 hidden sm:inline-flex" disabled={isSaving}>
+                <Save className="w-3 h-3" /> Save
+              </Button>
 
-          {/* Mobile AI sidebar trigger */}
-          {isMobile && (
-            <Button variant="ghost" size="icon" onClick={() => setMobileSidebarOpen(true)} className="text-muted-foreground h-8 w-8" title="AI Tools">
-              <Sparkles className="w-4 h-4" />
-            </Button>
+              {/* Mobile AI sidebar trigger */}
+              {isMobile && (
+                <Button variant="ghost" size="icon" onClick={() => setMobileSidebarOpen(true)} className="text-muted-foreground h-8 w-8" title="AI Tools">
+                  <Sparkles className="w-4 h-4" />
+                </Button>
+              )}
+              <Button variant="ghost" size="icon" id="tour-editor-theme" onClick={toggleTheme} className="text-muted-foreground h-8 w-8">
+                {theme === "dark" ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+              </Button>
+              <Button variant="ghost" size="icon" id="tour-editor-goal" onClick={() => setShowGoalDialog(true)} className="text-muted-foreground h-8 w-8 hidden sm:inline-flex" title="Set word goal">
+                <Target className="w-4 h-4" />
+              </Button>
+              <Button variant="ghost" size="icon" id="tour-editor-versions" onClick={() => setShowSaveVersionDialog(true)} className="text-muted-foreground h-8 w-8 hidden sm:inline-flex" title="Save version">
+                <History className="w-4 h-4" />
+              </Button>
+              <Button variant="ghost" size="icon" id="tour-editor-world" onClick={() => setLocation(`/world/${documentId}`)} className="text-muted-foreground h-8 w-8 hidden sm:inline-flex" title="World building">
+                <Globe className="w-4 h-4" />
+              </Button>
+
+              <div id="tour-editor-export" className="hidden sm:block">
+                <ExportDropdown isExporting={isExporting} onExport={handleExport} />
+              </div>
+              {clerkEnabled && <UserButton />}
+            </>
           )}
-          <Button variant="ghost" size="icon" id="tour-editor-theme" onClick={toggleTheme} className="text-muted-foreground h-8 w-8">
-            {theme === "dark" ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-          </Button>
-          <Button variant="ghost" size="icon" id="tour-editor-goal" onClick={() => setShowGoalDialog(true)} className="text-muted-foreground h-8 w-8 hidden sm:inline-flex" title="Set word goal">
-            <Target className="w-4 h-4" />
-          </Button>
-          <Button variant="ghost" size="icon" id="tour-editor-versions" onClick={() => setShowSaveVersionDialog(true)} className="text-muted-foreground h-8 w-8 hidden sm:inline-flex" title="Save version">
-            <History className="w-4 h-4" />
-          </Button>
-          <Button variant="ghost" size="icon" id="tour-editor-world" onClick={() => setLocation(`/world/${documentId}`)} className="text-muted-foreground h-8 w-8 hidden sm:inline-flex" title="World building">
-            <Globe className="w-4 h-4" />
-          </Button>
-
-          <div id="tour-editor-export" className="hidden sm:block">
-            <ExportDropdown isExporting={isExporting} onExport={handleExport} />
-          </div>
-          {clerkEnabled && <UserButton />}
         </div>
       </header>
 
       {/* Goal Progress Bar */}
-      {goalProgress !== null && (
+      {!readMode && goalProgress !== null && (
         <div className="flex-none h-1 bg-secondary">
           <div
             className={`h-full transition-all duration-700 ${goalProgress >= 100 ? "bg-green-500" : "bg-primary"}`}
@@ -1334,24 +1858,38 @@ export default function Editor({ params }: { params: { id: string } }) {
       {/* Main Workspace */}
       <div className="flex flex-1 overflow-hidden">
         {/* Editor Area */}
-        <div className="flex-1 overflow-y-auto flex justify-center" style={{ contain: "layout paint style" }}>
+        <div ref={editorScrollRef} className="flex-1 overflow-y-auto flex justify-center" style={{ contain: "layout paint style" }}>
           <div id="tour-editor-textarea" className="w-full max-w-3xl px-4 md:px-8 py-6">
             {editorReady ? (
-            <RichTextEditor key={documentId} ref={richEditorRef} content={content} onBlur={stableOnBlur} onChange={stableOnChange} onSelectionChange={stableOnSelectionChange} placeholder="Start writing..." grammarErrors={grammarErrors} />
+            <RichTextEditor key={documentId} ref={richEditorRef} content={content} onBlur={stableOnBlur} onChange={stableOnChange} onSelectionChange={stableOnSelectionChange} placeholder="Start writing..." grammarErrors={grammarErrors} editable={!readMode} />
             ) : (
               <div className="min-h-[60vh] flex items-center justify-center text-muted-foreground">
                 <Loader2 className="w-6 h-6 animate-spin" />
+              </div>
+            )}
+            {editorReady && nextChapter && (
+              <div className="mt-10 mb-6 flex flex-col items-center gap-1 text-center">
+                <div className="h-px w-24 bg-border mb-3" />
+                <span className="text-xs text-muted-foreground">End of chapter {activeChapterIndex + 1}</span>
+                <button
+                  onClick={() => switchChapter(nextChapter.id)}
+                  className="mt-1 inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline"
+                >
+                  Continue to “{nextChapter.title || `Chapter ${activeChapterIndex + 2}`}”
+                  <ChevronDown className="w-4 h-4 animate-bounce" />
+                </button>
+                <span className="text-[10px] text-muted-foreground/70">or scroll down to flow into the next chapter</span>
               </div>
             )}
           </div>
         </div>
 
         {/* AI Sidebar - Desktop (memoized — see desktopSidebar useMemo) */}
-        {!isMobile && desktopSidebar}
+        {!isMobile && !readMode && desktopSidebar}
       </div>
 
       {/* Mobile AI Sheet */}
-      {isMobile && (
+      {isMobile && !readMode && (
         <Sheet open={mobileSidebarOpen} onOpenChange={setMobileSidebarOpen}>
           <SheetContent side="right" className="w-full sm:w-80 p-0">
             {mobileSidebarContent}
@@ -1400,6 +1938,7 @@ export default function Editor({ params }: { params: { id: string } }) {
         </DialogContent>
       </Dialog>
 
+      <UserApiKeyDialog open={showApiKeyDialog} onOpenChange={setShowApiKeyDialog} />
       <UpgradeModal />
       <OnboardingTour steps={EDITOR_TOUR_STEPS} tourKey="editor" />
     </div>

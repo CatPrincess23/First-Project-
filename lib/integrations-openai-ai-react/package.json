@@ -7,9 +7,6 @@
     ".": "./src/index.ts",
     "./audio": "./src/audio/index.ts"
   },
-  "devDependencies": {
-    "@types/react": "catalog:"
-  },
   "peerDependencies": {
     "react": ">=18"
   }

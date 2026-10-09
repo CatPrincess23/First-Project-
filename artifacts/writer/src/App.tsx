@@ -10,8 +10,6 @@ import { setupGuestId } from "@/lib/guest-id";
 import Documents from "@/pages/documents";
 import Editor from "@/pages/editor";
 import WorldBuilding from "@/pages/world";
-import LandingPage from "@/pages/landing";
-import BrandPage from "@/pages/brand";
 import { useCreateDocument, getListDocumentsQueryKey } from "@workspace/api-client-react";
 
 import { Button } from "@/components/ui/button";
@@ -22,8 +20,8 @@ import { SignIn, SignUp } from "@clerk/react";
 function AuthHero() {
   return (
     <div className="text-center space-y-3">
-      <img src="/favicon.svg" alt="Whimsical Writer" className="w-14 h-14 mx-auto" />
-      <h1 className="text-3xl font-serif font-bold tracking-tight bg-gradient-to-r from-indigo-400 via-purple-400 to-pink-400 bg-clip-text text-transparent">Whimsical Writer</h1>
+      <img src="/favicon.svg?v=2" alt="Whimsical Writer" className="w-14 h-14 mx-auto" />
+      <h1 className="text-3xl font-serif font-bold tracking-tight bg-gradient-to-r from-amber-300 via-yellow-300 to-orange-300 bg-clip-text text-transparent">Whimsical Writer</h1>
       <p className="text-muted-foreground text-sm">Your AI-powered writing companion</p>
     </div>
   );
@@ -50,23 +48,22 @@ function GuestOnlyNotice({ onContinue }: { onContinue: () => void }) {
   );
 }
 
-// Catch render errors so the page never goes completely white.
-window.addEventListener("error", () => {});
-window.addEventListener("unhandledrejection", () => {});
-
 class ErrorBoundary extends Component<{ children: React.ReactNode }, { hasError: boolean }> {
   constructor(props: { children: React.ReactNode }) {
     super(props);
     this.state = { hasError: false };
   }
   static getDerivedStateFromError() { return { hasError: true }; }
+  componentDidCatch(error: Error, info: React.ErrorInfo) {
+    console.error("Whimsical Writer render error", error, info.componentStack);
+  }
   render() {
     if (this.state.hasError) {
       return (
         <div className="min-h-screen flex items-center justify-center bg-background p-4">
           <div className="text-center space-y-3 max-w-sm">
             <h2 className="text-lg font-semibold">Something went wrong</h2>
-            <p className="text-sm text-muted-foreground">A temporary error occurred. Your work is safe.</p>
+            <p className="text-sm text-muted-foreground">A temporary error occurred. Reload the page, then check your latest save before continuing.</p>
             <Button onClick={() => { this.setState({ hasError: false }); window.location.reload(); }}>
               Reload page
             </Button>
@@ -81,6 +78,18 @@ class ErrorBoundary extends Component<{ children: React.ReactNode }, { hasError:
 const queryClient = new QueryClient();
 
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
+
+function HomeRedirect() {
+  const [, setLocation] = useLocation();
+  useEffect(() => { setLocation("/sign-in"); }, [setLocation]);
+  return null;
+}
+
+function DocumentsRedirect() {
+  const [, setLocation] = useLocation();
+  useEffect(() => { setLocation("/documents"); }, [setLocation]);
+  return null;
+}
 
 function EditorNewRedirect() {
   const [, setLocation] = useLocation();
@@ -111,6 +120,7 @@ function SignInPage() {
             path="/sign-in"
             fallbackRedirectUrl="/documents"
             signUpUrl="/sign-up"
+            appearance={{ elements: { headerTitle: "hidden", headerSubtitle: "hidden" } }}
           />
         ) : (
           <GuestOnlyNotice onContinue={() => setLocation("/documents")} />
@@ -147,6 +157,7 @@ function SignUpPage() {
             path="/sign-up"
             fallbackRedirectUrl="/documents"
             signInUrl="/sign-in"
+            appearance={{ elements: { headerTitle: "hidden", headerSubtitle: "hidden" } }}
           />
         ) : (
           <GuestOnlyNotice onContinue={() => setLocation("/documents")} />
@@ -173,11 +184,14 @@ function Router() {
       <Route path="/sign-up/*?">
         <SignUpPage />
       </Route>
-      <Route path="/" component={LandingPage} />
-      <Route path="/brand" component={BrandPage} />
+      <Route path="/" component={HomeRedirect} />
       <Route path="/documents" component={Documents} />
+      <Route path="/dashboard" component={Documents} />
+      <Route path="/chat" component={DocumentsRedirect} />
       <Route path="/editor/new" component={EditorNewRedirect} />
+      <Route path="/editor" component={EditorNewRedirect} />
       <Route path="/editor/:id" component={Editor} />
+      <Route path="/world" component={DocumentsRedirect} />
       <Route path="/world/:id" component={WorldBuilding} />
       <Route component={NotFound} />
     </Switch>

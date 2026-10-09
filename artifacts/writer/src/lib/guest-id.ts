@@ -1,3 +1,5 @@
+import { getUserApiConfig, isUserApiKeyEnabled } from "./api-key";
+
 // Stable guest ID stored in localStorage — survives page reloads.
 const GUEST_ID_KEY = "wa_guest_id";
 
@@ -31,7 +33,15 @@ export function setupGuestId() {
 
   window.fetch = async (...args) => {
     const url = args[0] instanceof Request ? args[0].url : String(args[0]);
-    const isApiCall = url.includes("/api/");
+    let requestUrl: URL;
+    try {
+      requestUrl = new URL(url, window.location.origin);
+    } catch {
+      return originalFetch(...args);
+    }
+    if (requestUrl.origin !== window.location.origin) return originalFetch(...args);
+    const pathname = requestUrl.pathname;
+    const isApiCall = pathname.startsWith("/api/");
 
     if (!isApiCall) {
       return originalFetch(...args);
@@ -42,6 +52,9 @@ export function setupGuestId() {
         ? new Request(args[0], { credentials: "same-origin" })
         : new Request(args[0], { ...args[1], credentials: "same-origin" });
 
+    // This value is only a client-sync hint. The API never uses it to select
+    // the request identity; it can only return the signed cookie's ID so this
+    // localStorage value stays aligned for the later Clerk claim flow.
     req.headers.set("x-guest-id", getGuestId());
 
     try {
@@ -52,6 +65,20 @@ export function setupGuestId() {
       }
     } catch {
       // Clerk not available
+    }
+
+    // Inject user's custom API key if configured and enabled
+    try {
+      const userApiConfig = pathname.startsWith("/api/ai/") && isUserApiKeyEnabled()
+        ? getUserApiConfig()
+        : null;
+      if (userApiConfig) {
+        req.headers.set("x-user-api-key", userApiConfig.apiKey);
+        req.headers.set("x-user-base-url", userApiConfig.baseUrl);
+        req.headers.set("x-user-model", userApiConfig.model);
+      }
+    } catch {
+      // localStorage not available
     }
 
     const response = await originalFetch(req);

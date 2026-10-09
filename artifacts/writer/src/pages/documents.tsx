@@ -18,10 +18,13 @@ import { getCurrentGuestId, clearGuestId } from "@/lib/guest-id";
 import {
   Plus, FileText, Trash2, Loader2, ArrowRight, Sun, Moon, Globe, Target,
   LayoutDashboard, Sparkles, BookOpen, Image as ImageIcon, History,
-  CheckCircle, Wand2, Crown, User, ChevronRight, HelpCircle, Menu, Zap,
+  CheckCircle, Wand2, Crown, User, ChevronRight, HelpCircle, Menu, Zap, KeyRound,
+  AlertTriangle, LogOut,
 } from "lucide-react";
 import { UserButton, useAuth } from "@clerk/react";
 import OnboardingTour from "@/components/onboarding-tour";
+import { UserApiKeyDialog } from "@/components/user-api-key-dialog";
+import { getUserApiConfig, isUserApiKeyEnabled } from "@/lib/api-key";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 
@@ -48,8 +51,8 @@ const AI_FEATURES = [
   { icon: Wand2, title: "AI Rewrite Assistant", desc: "Improve, expand, shorten, rephrase, or continue any piece of text.", tier: "free" },
   { icon: BookOpen, title: "Book Summarizer", desc: "Scan your full manuscript and generate a concise literary summary.", tier: "pro" },
   { icon: Sparkles, title: "Prologue Generator", desc: "AI drafts a compelling prologue based on your manuscript's plot and tone.", tier: "pro" },
-  { icon: ImageIcon, title: "Image Generation", desc: "Generate illustrations for characters, scenes, or locations using DALL·E 3.", tier: "pro" },
-  { icon: Globe, title: "World Building Portfolio", desc: "Structured profiles for characters, places, and items — with AI images.", tier: "free" },
+  { icon: ImageIcon, title: "Image Prompt Generator", desc: "Turn your characters, places, and things into detailed prompts for AI image generators like Midjourney or DALL·E.", tier: "free" },
+  { icon: Globe, title: "World Building Portfolio", desc: "Structured profiles for characters, places, and items — feeds directly into the Image Prompt Generator.", tier: "free" },
   { icon: History, title: "Version History", desc: "Save named snapshots of your manuscript and restore any previous version.", tier: "pro" },
   { icon: FileText, title: "Export PDF & DOCX", desc: "Download your manuscript in publication-ready formats.", tier: "free" },
 ];
@@ -107,6 +110,44 @@ function ClaimDocumentsEffect() {
   return null;
 }
 
+// When a signed-in user has zero documents, the most likely cause is that their
+// documents live under a different identity — they signed in with another
+// account, or their browser lost the previous session. Surface a clear recovery
+// prompt instead of a silent empty dashboard. Only rendered when Clerk is
+// enabled, so useAuth() is always inside the ClerkProvider.
+function SignedInZeroDocsBanner() {
+  const { isSignedIn, userId, signOut } = useAuth();
+
+  if (!isSignedIn) return null;
+
+  return (
+    <div className="rounded-xl border border-amber-400/50 bg-amber-50 dark:bg-amber-500/10 p-5 space-y-3">
+      <div className="flex items-start gap-3">
+        <AlertTriangle className="w-5 h-5 text-amber-600 dark:text-amber-400 mt-0.5 shrink-0" />
+        <div>
+          <h3 className="font-semibold text-amber-900 dark:text-amber-200">Your documents aren't here</h3>
+          <p className="text-sm text-amber-800 dark:text-amber-200/80 mt-1">
+            You're signed in, but this account has no documents. Your writing is likely saved under a
+            different account — sign out and sign back in with the one you used before (the same email
+            or the same Google/GitHub login).
+          </p>
+          {userId && (
+            <p className="text-xs text-amber-700 dark:text-amber-300/70 mt-2 font-mono">Account ID: {userId}</p>
+          )}
+        </div>
+      </div>
+      <Button
+        variant="outline"
+        size="sm"
+        className="gap-2 border-amber-400/60 text-amber-900 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-500/10"
+        onClick={() => signOut()}
+      >
+        <LogOut className="w-4 h-4" /> Sign out and switch account
+      </Button>
+    </div>
+  );
+}
+
 export default function Documents() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
@@ -115,12 +156,14 @@ export default function Documents() {
   const { theme, toggleTheme } = useTheme();
   const [activeView, setActiveView] = useState<View>("home");
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [showApiKeyDialog, setShowApiKeyDialog] = useState(false);
+  const hasUserKey = !!getUserApiConfig() && isUserApiKeyEnabled();
   const isMobile = useIsMobile();
   const clerkEnabled = !!import.meta.env.VITE_CLERK_PUBLISHABLE_KEY;
 
   const { data: documents, isLoading: isLoadingDocs, isError: isDocsError } = useListDocuments({ query: { queryKey: getListDocumentsQueryKey() } });
   const { data: stats, isLoading: isLoadingStats } = useGetDocumentStats({ query: { queryKey: getGetDocumentStatsQueryKey() } });
-  const { data: usage } = useQuery<{ today: { totalTokens: number; promptTokens: number; completionTokens: number; requests: number }; dailyLimit: number; provider: string }>({
+  const { data: usage } = useQuery<{ today: { totalTokens: number; promptTokens: number; completionTokens: number; requests: number }; dailyLimit: number; provider: string; isUsingOwnKey: boolean }>({
     queryKey: ["ai-usage"],
     queryFn: async () => (await fetch("/api/ai/usage")).json(),
     staleTime: 30000,
@@ -157,7 +200,7 @@ export default function Documents() {
     { target: "#tour-home-hero", title: "Welcome to Whimsical Writer", description: "Your AI-powered creative writing companion. Create documents, build worlds, and track your progress — all in one place.", placement: "bottom" as const },
     { target: "#tour-docs-new", title: "Create a New Document", description: "Start a fresh manuscript with one click. Each document gets its own AI chat, versions, and world-building space.", placement: "right" as const },
     { target: "#tour-home-world", title: "Build Your World", description: "Create character profiles, map out locations, and define key items for your fictional universe.", placement: "bottom" as const },
-    { target: "#tour-home-ai", title: "AI-Powered Tools", description: "Grammar checks with inline highlights, AI rewrites, summarization, prologue generation, chat, and image creation — all built into the editor sidebar.", placement: "bottom" as const },
+    { target: "#tour-home-ai", title: "AI-Powered Tools", description: "Grammar checks with inline highlights, AI rewrites, summarization, prologue generation, chat, and an image prompt generator — all built into the editor sidebar.", placement: "bottom" as const },
     { target: "#tour-home-stats", title: "Track Your Progress", description: "See your document count, total words written, and AI token usage with a daily limit progress bar.", placement: "bottom" as const },
     { target: "#tour-sidebar-theme", title: "Light & Dark Mode", description: "Toggle between light and dark themes any time. Your preference is saved automatically.", placement: "right" as const },
     { target: "#tour-sidebar-help", title: "Replay Anytime", description: "Click this help icon any time to replay the full tour — including the editor's AI tools, goals, version history, and more.", placement: "right" as const },
@@ -185,9 +228,9 @@ export default function Documents() {
         <SheetContent side="left" className="w-72 p-0">
           <div className="h-full flex flex-col">
             <div className="h-16 flex items-center gap-3 px-4 border-b shrink-0">
-              <img src="/favicon.svg" alt="Whimsical Writer" className="w-8 h-8 shrink-0" />
+              <img src="/favicon.svg?v=2" alt="Whimsical Writer" className="w-8 h-8 shrink-0" />
               <div className="min-w-0">
-                <div className="font-serif font-semibold text-base leading-tight tracking-tight bg-gradient-to-r from-purple-400 via-pink-400 to-pink-300 bg-clip-text text-transparent">Whimsical Writer</div>
+                <div className="font-serif font-semibold text-base leading-tight tracking-tight bg-gradient-to-r from-amber-300 via-yellow-300 to-orange-300 bg-clip-text text-transparent">Whimsical Writer</div>
                 {isPro && <div className="text-[10px] text-primary font-bold uppercase tracking-wider">Pro</div>}
               </div>
             </div>
@@ -223,6 +266,9 @@ export default function Documents() {
                 <Button variant="ghost" size="icon" id="tour-sidebar-help" onClick={restartTour} className="h-8 w-8 text-primary" title="Show tour">
                   <HelpCircle className="w-4 h-4" />
                 </Button>
+                <Button variant="ghost" size="icon" onClick={() => setShowApiKeyDialog(true)} className="text-muted-foreground h-8 w-8" title="API key settings">
+                  <KeyRound className="w-4 h-4" />
+                </Button>
               </div>
             </div>
           </div>
@@ -233,10 +279,10 @@ export default function Documents() {
       <aside className={`${sidebarCollapsed ? "w-16" : "w-60"} flex-none border-r bg-card flex-col transition-all duration-200 sticky top-0 h-screen overflow-hidden hidden md:flex`}>
         {/* Logo */}
         <div className="h-16 flex items-center gap-3 px-4 border-b shrink-0">
-          <img src="/favicon.svg" alt="Whimsical Writer" className="w-8 h-8 shrink-0" />
+          <img src="/favicon.svg?v=2" alt="Whimsical Writer" className="w-8 h-8 shrink-0" />
           {!sidebarCollapsed && (
             <div className="min-w-0">
-              <div className="font-serif font-semibold text-base leading-tight tracking-tight bg-gradient-to-r from-purple-400 via-pink-400 to-pink-300 bg-clip-text text-transparent">Whimsical Writer</div>
+              <div className="font-serif font-semibold text-base leading-tight tracking-tight bg-gradient-to-r from-amber-300 via-yellow-300 to-orange-300 bg-clip-text text-transparent">Whimsical Writer</div>
               {isPro && <div className="text-[10px] text-primary font-bold uppercase tracking-wider">Pro</div>}
             </div>
           )}
@@ -282,7 +328,7 @@ export default function Documents() {
           {!sidebarCollapsed && !isPro && (
             <button
               onClick={() => {}} 
-              className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs text-purple-600 dark:text-purple-400 bg-purple-500/10 hover:bg-purple-500/20 transition-colors mb-2"
+              className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs text-amber-500 dark:text-amber-300 bg-amber-400/15 hover:bg-amber-400/25 transition-colors mb-2"
             >
               <Crown className="w-3.5 h-3.5 shrink-0" />
               <span className="font-medium">Upgrade to Pro</span>
@@ -301,6 +347,9 @@ export default function Documents() {
             <Button variant="ghost" size="icon" id="tour-sidebar-help" onClick={restartTour} className="h-8 w-8 text-primary" title="Show tour">
               <HelpCircle className="w-4 h-4" />
             </Button>
+            <Button variant="ghost" size="icon" onClick={() => setShowApiKeyDialog(true)} className="text-muted-foreground h-8 w-8" title="API key settings">
+              <KeyRound className="w-4 h-4" />
+            </Button>
             </div>
             <Button variant="ghost" size="icon" onClick={() => setSidebarCollapsed(c => !c)} className="text-muted-foreground h-8 w-8">
               <ChevronRight className={`w-4 h-4 transition-transform ${sidebarCollapsed ? "" : "rotate-180"}`} />
@@ -317,19 +366,19 @@ export default function Documents() {
         {activeView === "home" && (
           <div className="p-6 md:p-8 space-y-8">
             {/* Hero */}
-            <div id="tour-home-hero" className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-[#a855f7] to-[#ec4899] p-8 md:p-10 text-white">
+            <div id="tour-home-hero" className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-amber-500 via-amber-600 to-amber-700 p-8 md:p-10 text-white">
               <div className="relative z-10">
                 <div className="flex items-center gap-4 mb-4">
                   <div className="w-14 h-14 rounded-xl bg-white/20 backdrop-blur p-0.5 shadow-lg">
-                    <img src="/favicon.svg" alt="Whimsical Writer" className="w-full h-full rounded-[10px]" />
+                    <img src="/favicon.svg?v=2" alt="Whimsical Writer" className="w-full h-full rounded-[10px]" />
                   </div>
                   <div>
                     <h1 className="text-3xl font-serif font-bold">Welcome to Whimsical Writer</h1>
-                    <p className="text-pink-100/90 text-sm mt-1">Your AI-powered creative writing companion</p>
+                    <p className="text-amber-100 text-sm mt-1">Your AI-powered creative writing companion</p>
                   </div>
                 </div>
                 <div className="flex flex-wrap gap-3 mt-6">
-                  <Button onClick={handleCreateDocument} disabled={createDoc.isPending} className="bg-white dark:bg-gray-800 text-purple-700 dark:text-purple-300 hover:bg-purple-50 dark:hover:bg-gray-700 gap-2 shadow-lg" size="sm">
+                  <Button onClick={handleCreateDocument} disabled={createDoc.isPending} className="bg-white dark:bg-gray-800 text-amber-600 dark:text-amber-200 hover:bg-amber-50 dark:hover:bg-gray-700 gap-2 shadow-lg" size="sm">
                     {createDoc.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
                     New Document
                   </Button>
@@ -340,14 +389,14 @@ export default function Documents() {
                 </div>
               </div>
               {/* Decorative stars */}
-              <div className="absolute top-4 right-8 text-2xl opacity-30 select-none pointer-events-none">✦ ✧ ✦</div>
-              <div className="absolute bottom-4 right-12 text-lg opacity-20 select-none pointer-events-none">✧ ✦ ✧</div>
+              <div className="absolute top-4 right-8 text-2xl opacity-30 select-none pointer-events-none">✶ ⋆ ★</div>
+              <div className="absolute bottom-4 right-12 text-lg opacity-20 select-none pointer-events-none">★ ⋆ ✶</div>
             </div>
 
             {/* Stats Overview */}
             {!isLoadingStats && stats && (stats.totalDocuments ?? 0) > 0 && (
               <div id="tour-home-stats" className="grid grid-cols-3 gap-4">
-                <Card className="shadow-sm border-purple-500/10">
+                <Card className="shadow-sm border-amber-400/15">
                   <CardHeader className="pb-2 px-4 pt-4">
                     <CardDescription className="text-xs uppercase tracking-wide flex items-center gap-1">
                       <FileText className="w-3 h-3" /> Documents
@@ -355,7 +404,7 @@ export default function Documents() {
                     <CardTitle className="text-3xl font-serif mt-1">{(stats.totalDocuments ?? 0).toLocaleString()}</CardTitle>
                   </CardHeader>
                 </Card>
-                <Card className="shadow-sm border-purple-500/10">
+                <Card className="shadow-sm border-amber-400/15">
                   <CardHeader className="pb-2 px-4 pt-4">
                     <CardDescription className="text-xs uppercase tracking-wide flex items-center gap-1">
                       <FileText className="w-3 h-3" /> Words Written
@@ -363,20 +412,31 @@ export default function Documents() {
                     <CardTitle className="text-3xl font-serif mt-1">{(stats.totalWords ?? 0).toLocaleString()}</CardTitle>
                   </CardHeader>
                 </Card>
-                <Card className="shadow-sm border-purple-500/10">
+                <Card className="shadow-sm border-amber-400/15">
                   <CardHeader className="pb-2 px-4 pt-4">
                     <CardDescription className="text-xs uppercase tracking-wide flex items-center gap-1">
                       <Zap className="w-3 h-3" /> AI Tokens Today
+                      {usage?.isUsingOwnKey && (
+                        <span className="text-[10px] font-medium text-emerald-600 dark:text-emerald-400 ml-1">own key</span>
+                      )}
                     </CardDescription>
                     <CardTitle className="text-3xl font-serif mt-1">{(usage?.today.totalTokens ?? 0).toLocaleString()}</CardTitle>
                     <div className="mt-2">
                       <div className="flex justify-between text-xs text-muted-foreground mb-1">
-                        <span>Daily limit: {((usage?.dailyLimit ?? 100000) / 1000).toFixed(0)}K</span>
-                        <span>{Math.min(100, Math.round(((usage?.today.totalTokens ?? 0) / (usage?.dailyLimit ?? 100000)) * 100))}%</span>
+                        {usage?.isUsingOwnKey ? (
+                          <span>Own API key · daily limit still applies</span>
+                        ) : (
+                          <>
+                            <span>Daily limit: {((usage?.dailyLimit ?? 10000) / 1000).toFixed(0)}K</span>
+                            <span>{Math.min(100, Math.round(((usage?.today.totalTokens ?? 0) / (usage?.dailyLimit ?? 10000)) * 100))}%</span>
+                          </>
+                        )}
                       </div>
+                      {!usage?.isUsingOwnKey && (
                       <div className="h-1.5 rounded-full bg-muted overflow-hidden">
-                        <div className="h-full bg-gradient-to-r from-purple-500 to-pink-500 transition-all" style={{ width: `${Math.min(100, ((usage?.today.totalTokens ?? 0) / (usage?.dailyLimit ?? 100000)) * 100)}%` }} />
+                        <div className="h-full bg-gradient-to-r from-amber-400 to-yellow-400 transition-all" style={{ width: `${Math.min(100, ((usage?.today.totalTokens ?? 0) / (usage?.dailyLimit ?? 10000)) * 100)}%` }} />
                       </div>
+                      )}
                     </div>
                   </CardHeader>
                 </Card>
@@ -389,8 +449,8 @@ export default function Documents() {
                 onClick={() => setActiveView("world")}>
                 <CardHeader className="pb-3">
                   <div className="flex items-center gap-3">
-                    <div className="p-2.5 rounded-xl bg-purple-500/10 group-hover:bg-purple-500/20 transition-colors">
-                      <Globe className="w-5 h-5 text-purple-600 dark:text-purple-400" />
+                    <div className="p-2.5 rounded-xl bg-emerald-500/10 group-hover:bg-emerald-500/20 transition-colors">
+                      <Globe className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
                     </div>
                     <div>
                       <CardTitle className="text-base">World Building</CardTitle>
@@ -412,8 +472,8 @@ export default function Documents() {
                 onClick={() => setActiveView("ai-features")}>
                 <CardHeader className="pb-3">
                   <div className="flex items-center gap-3">
-                    <div className="p-2.5 rounded-xl bg-purple-500/10 group-hover:bg-purple-500/20 transition-colors">
-                      <Sparkles className="w-5 h-5 text-purple-600 dark:text-purple-400" />
+                    <div className="p-2.5 rounded-xl bg-amber-400/15 group-hover:bg-amber-400/25 transition-colors">
+                      <Sparkles className="w-5 h-5 text-amber-500 dark:text-amber-300" />
                     </div>
                     <div>
                       <CardTitle className="text-base">AI Tools</CardTitle>
@@ -422,7 +482,7 @@ export default function Documents() {
                   </div>
                 </CardHeader>
                 <CardContent className="pt-0">
-                  <p className="text-xs text-muted-foreground">Grammar checking, rewriting, summarization, prologue generation, image creation, and persistent AI chat — all in the editor.</p>
+                  <p className="text-xs text-muted-foreground">Grammar checking, rewriting, summarization, prologue generation, persistent AI chat, and more — all in the editor.</p>
                 </CardContent>
                 <CardFooter className="pt-0 pb-4">
                   <span className="text-xs font-medium text-primary flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-all">
@@ -435,8 +495,8 @@ export default function Documents() {
                 onClick={() => setActiveView("stats")}>
                 <CardHeader className="pb-3">
                   <div className="flex items-center gap-3">
-                    <div className="p-2.5 rounded-xl bg-purple-500/10 group-hover:bg-purple-500/20 transition-colors">
-                      <Target className="w-5 h-5 text-purple-600 dark:text-purple-400" />
+                    <div className="p-2.5 rounded-xl bg-amber-400/15 group-hover:bg-amber-400/25 transition-colors">
+                      <Target className="w-5 h-5 text-amber-500 dark:text-amber-300" />
                     </div>
                     <div>
                       <CardTitle className="text-base">Writing Stats</CardTitle>
@@ -489,15 +549,18 @@ export default function Documents() {
             )}
 
             {!isLoadingDocs && docs.length === 0 && (
-              <div className="text-center py-16 px-6 border-2 border-dashed rounded-xl bg-card/50">
-                <div className="w-16 h-16 bg-primary/10 rounded-full flex items-center justify-center mx-auto mb-4">
-                  <FileText className="w-8 h-8 text-primary" />
+              <div className="space-y-4">
+                {clerkEnabled && <SignedInZeroDocsBanner />}
+                <div className="text-center py-16 px-6 border-2 border-dashed rounded-xl bg-card/50">
+                  <div className="w-16 h-16 bg-primary/10 rounded-full flex items-center justify-center mx-auto mb-4">
+                    <FileText className="w-8 h-8 text-primary" />
+                  </div>
+                  <h3 className="text-lg font-medium mb-2">Start your first story</h3>
+                  <p className="text-muted-foreground mb-6 text-sm max-w-sm mx-auto">Create a document and begin writing with the power of AI at your side.</p>
+                  <Button onClick={handleCreateDocument} disabled={createDoc.isPending} className="gap-2">
+                    <Plus className="w-4 h-4" /> Create First Document
+                  </Button>
                 </div>
-                <h3 className="text-lg font-medium mb-2">Start your first story</h3>
-                <p className="text-muted-foreground mb-6 text-sm max-w-sm mx-auto">Create a document and begin writing with the power of AI at your side.</p>
-                <Button onClick={handleCreateDocument} disabled={createDoc.isPending} className="gap-2">
-                  <Plus className="w-4 h-4" /> Create First Document
-                </Button>
               </div>
             )}
           </div>
@@ -511,10 +574,13 @@ export default function Documents() {
               <p className="text-muted-foreground text-sm mt-1">Your manuscripts, chapters, and notes.</p>
             </div>
 
-            <Card className="shadow-sm border-purple-500/10">
+            <Card className="shadow-sm border-indigo-500/10">
               <CardHeader className="pb-3 px-4 pt-4">
                 <CardDescription className="text-xs uppercase tracking-wide flex items-center gap-1">
                   <Zap className="w-3 h-3" /> AI Tokens Today
+                  {usage?.isUsingOwnKey && (
+                    <span className="text-[10px] font-medium text-emerald-600 dark:text-emerald-400 ml-1">own key</span>
+                  )}
                 </CardDescription>
                 <div className="flex items-baseline gap-3">
                   <CardTitle className="text-3xl font-serif">{(usage?.today.totalTokens ?? 0).toLocaleString()}</CardTitle>
@@ -524,12 +590,20 @@ export default function Documents() {
                 </div>
                 <div className="mt-2">
                   <div className="flex justify-between text-xs text-muted-foreground mb-1">
-                    <span>Daily limit: {((usage?.dailyLimit ?? 100000) / 1000).toFixed(0)}K</span>
-                    <span>{Math.min(100, Math.round(((usage?.today.totalTokens ?? 0) / (usage?.dailyLimit ?? 100000)) * 100))}%</span>
+                    {usage?.isUsingOwnKey ? (
+                      <span>Own API key · daily limit still applies</span>
+                    ) : (
+                      <>
+                        <span>Daily limit: {((usage?.dailyLimit ?? 10000) / 1000).toFixed(0)}K</span>
+                        <span>{Math.min(100, Math.round(((usage?.today.totalTokens ?? 0) / (usage?.dailyLimit ?? 10000)) * 100))}%</span>
+                      </>
+                    )}
                   </div>
+                  {!usage?.isUsingOwnKey && (
                   <div className="h-1.5 rounded-full bg-muted overflow-hidden">
-                    <div className="h-full bg-gradient-to-r from-purple-500 to-pink-500 transition-all" style={{ width: `${Math.min(100, ((usage?.today.totalTokens ?? 0) / (usage?.dailyLimit ?? 100000)) * 100)}%` }} />
+                    <div className="h-full bg-gradient-to-r from-amber-400 to-yellow-400 transition-all" style={{ width: `${Math.min(100, ((usage?.today.totalTokens ?? 0) / (usage?.dailyLimit ?? 10000)) * 100)}%` }} />
                   </div>
+                  )}
                 </div>
               </CardHeader>
             </Card>
@@ -687,7 +761,7 @@ export default function Documents() {
                 <Card key={title} className="shadow-sm border-border/60">
                   <CardHeader className="pb-3">
                     <div className="flex items-start gap-4">
-                      <div className="p-2.5 bg-primary/10 rounded-xl shrink-0">
+                      <div className="p-2.5 rounded-xl shrink-0 bg-primary/10">
                         <Icon className="w-5 h-5 text-primary" />
                       </div>
                       <div className="min-w-0 flex-1">
@@ -703,10 +777,10 @@ export default function Documents() {
             </div>
 
             {!isPro && (
-              <Card className="border-purple-200 dark:border-purple-800 bg-purple-50 dark:bg-purple-950/30 shadow-sm">
+              <Card className="border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 shadow-sm">
                 <CardHeader>
                   <div className="flex items-center gap-3">
-                    <Crown className="w-5 h-5 text-purple-500 dark:text-purple-400" />
+                    <Crown className="w-5 h-5 text-amber-400 dark:text-amber-300" />
                     <div>
                       <CardTitle className="text-base">Unlock Pro features</CardTitle>
                       <CardDescription className="text-sm mt-0.5">Get unlimited AI requests, version history, book summarizer, prologue generator, and more.</CardDescription>
@@ -800,6 +874,7 @@ export default function Documents() {
           </div>
         )}
       </main>
+      <UserApiKeyDialog open={showApiKeyDialog} onOpenChange={setShowApiKeyDialog} />
       <OnboardingTour key={tourVersion} steps={DOCS_TOUR_STEPS} tourKey="documents" onComplete={() => {
         if (chainedTour && docs.length > 0) {
           // Navigating away — documents.tsx unmounts, so skip the wasteful

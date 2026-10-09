@@ -1,3 +1,4 @@
+import jsPDF from "jspdf";
 import {
   Document, Packer, Paragraph, TextRun,
   HeadingLevel, Table, TableRow, TableCell,
@@ -9,12 +10,20 @@ interface TableData {
   rows: string[][];
 }
 
+interface ChartData {
+  type: string;
+  title: string;
+  labels: string[];
+  datasets: { label: string; data: number[] }[];
+}
+
 type ContentBlock =
   | { type: "paragraph"; text: string }
   | { type: "heading1"; text: string }
   | { type: "heading2"; text: string }
   | { type: "heading3"; text: string }
   | { type: "table"; table: TableData }
+  | { type: "chart"; chart: ChartData }
   | { type: "hr" }
   | { type: "list"; items: string[]; ordered: boolean };
 
@@ -94,34 +103,233 @@ function parseContent(html: string): ContentBlock[] {
         blocks.push({ type: "list", items, ordered: tag === "ol" });
         break;
       }
-      case "blockquote":
+      case "blockquote": {
+        const text = el.textContent?.trim();
+        if (text) blocks.push({ type: "paragraph", text: decodeHtmlEntities(text) });
+        break;
+      }
       case "pre": {
         const text = el.textContent?.trim();
         if (text) blocks.push({ type: "paragraph", text: decodeHtmlEntities(text) });
         break;
+      }
+      default: {
+        if (tag === "div" && el.getAttribute("data-chart-type") === "chart") {
+          const configStr = el.getAttribute("data-chart-config");
+          if (configStr) {
+            try {
+              blocks.push({ type: "chart", chart: JSON.parse(configStr) });
+            } catch { /* skip invalid chart */ }
+          }
+        } else {
+          const text = el.textContent?.trim();
+          if (text) blocks.push({ type: "paragraph", text: decodeHtmlEntities(text) });
+        }
       }
     }
   }
   return blocks;
 }
 
-async function exportToPDF(title: string, content: string): Promise<void> {
-  // Use the browser print dialog for PDF export
-  const printWindow = window.open("", "_blank");
-  if (!printWindow) return;
-  printWindow.document.write(`
-    <!DOCTYPE html><html><head>
-    <title>${title || "Document"}</title>
-    <style>body{font-family:Georgia,serif;max-width:750px;margin:40px auto;line-height:1.6;color:#111}h1,h2,h3{margin-top:1.5em}table{border-collapse:collapse;width:100%}td,th{border:1px solid #ccc;padding:6px 10px}@media print{body{margin:0}}</style>
-    </head><body>${content}</body></html>
-  `);
-  printWindow.document.close();
-  printWindow.focus();
-  setTimeout(() => { printWindow.print(); printWindow.close(); }, 300);
+function chartToTableData(chart: ChartData): TableData {
+  const headers = ["Label", ...chart.datasets.map(d => d.label)];
+  const rows = chart.labels.map((label, i) => [
+    label,
+    ...chart.datasets.map(d => String(d.data[i] ?? "")),
+  ]);
+  return { headers, rows };
 }
 
-function buildDocxBlocks(blocks: ContentBlock[]): Paragraph[] {
-  const children: Paragraph[] = [];
+// ---------- PDF ----------
+
+function drawTableInPDF(pdf: jsPDF, table: TableData, x: number, y: number, w: number, lineH: number, pageHeight: number, margin: number): number {
+  const cellPad = 2;
+  const colCount = table.headers.length || (table.rows[0]?.length || 1);
+  const colW = w / colCount;
+  let yy = y;
+
+  const rowHeight = (cells: string[]) =>
+    Math.max(lineH, ...cells.map((c, i) => pdf.splitTextToSize(c, colW - cellPad * 2).length * lineH));
+
+  const drawRow = (cells: string[], isHeader: boolean) => {
+    const rh = rowHeight(cells);
+    for (let i = 0; i < cells.length; i++) {
+      const cx = x + i * colW;
+      pdf.setDrawColor(180, 180, 180);
+      pdf.rect(cx, yy, colW, rh);
+      if (isHeader) {
+        pdf.setFillColor(240, 240, 240);
+        pdf.rect(cx, yy, colW, rh, "F");
+      }
+      pdf.setFont("times", isHeader ? "bold" : "normal");
+      pdf.setFontSize(9);
+      const lines = pdf.splitTextToSize(cells[i], colW - cellPad * 2);
+      for (let j = 0; j < lines.length; j++) {
+        pdf.text(String(lines[j]), cx + cellPad, yy + lineH * (j + 1) - 1);
+      }
+    }
+    yy += rh;
+  };
+
+  if (table.headers.length) drawRow(table.headers, true);
+
+  for (const row of table.rows) {
+    const rh = rowHeight(row);
+    if (yy + rh > pageHeight - margin) {
+      pdf.addPage();
+      yy = margin;
+      if (table.headers.length) drawRow(table.headers, true);
+    }
+    drawRow(row, false);
+  }
+
+  return yy;
+}
+
+async function exportToPDF(title: string, content: string): Promise<void> {
+  const pdf = new jsPDF({ unit: "mm", format: "a4", orientation: "portrait" });
+  const margin = 20;
+  const pageWidth = pdf.internal.pageSize.getWidth();
+  const pageHeight = pdf.internal.pageSize.getHeight();
+  const usableWidth = pageWidth - margin * 2;
+  const lineH = 5;
+
+  const addPageIfNeeded = (nextY: number) => {
+    if (nextY > pageHeight - margin) {
+      pdf.addPage();
+      return margin;
+    }
+    return nextY;
+  };
+
+  let y = margin;
+
+  // Title
+  pdf.setFont("times", "bold");
+  pdf.setFontSize(20);
+  const titleLines = pdf.splitTextToSize(title || "Untitled Document", usableWidth);
+  pdf.text(titleLines, margin, y + 10);
+  y += titleLines.length * 8 + 6;
+  pdf.setDrawColor(200, 200, 200);
+  pdf.line(margin, y, pageWidth - margin, y);
+  y += 8;
+
+  const blocks = parseContent(content);
+
+  pdf.setFont("times", "normal");
+  pdf.setFontSize(12);
+
+  for (const block of blocks) {
+    switch (block.type) {
+      case "heading1": {
+        y = addPageIfNeeded(y + 10);
+        pdf.setFont("times", "bold");
+        pdf.setFontSize(16);
+        const hLines = pdf.splitTextToSize(block.text, usableWidth);
+        for (const hl of hLines) {
+          y = addPageIfNeeded(y + lineH);
+          pdf.text(String(hl), margin, y);
+          y += lineH + 1;
+        }
+        pdf.setFont("times", "normal");
+        pdf.setFontSize(12);
+        y += 2;
+        break;
+      }
+      case "heading2": {
+        y = addPageIfNeeded(y + 8);
+        pdf.setFont("times", "bold");
+        pdf.setFontSize(14);
+        const hLines = pdf.splitTextToSize(block.text, usableWidth);
+        for (const hl of hLines) {
+          y = addPageIfNeeded(y + lineH);
+          pdf.text(String(hl), margin, y);
+          y += lineH + 1;
+        }
+        pdf.setFont("times", "normal");
+        pdf.setFontSize(12);
+        y += 2;
+        break;
+      }
+      case "heading3": {
+        y = addPageIfNeeded(y + 6);
+        pdf.setFont("times", "bold");
+        pdf.setFontSize(12);
+        const hLines = pdf.splitTextToSize(block.text, usableWidth);
+        for (const hl of hLines) {
+          y = addPageIfNeeded(y + lineH);
+          pdf.text(String(hl), margin, y);
+          y += lineH;
+        }
+        pdf.setFont("times", "normal");
+        y += 2;
+        break;
+      }
+      case "paragraph": {
+        if (!block.text.trim()) { y += 5; break; }
+        const lines = pdf.splitTextToSize(block.text, usableWidth);
+        for (const l of lines) {
+          y = addPageIfNeeded(y + lineH);
+          pdf.text(String(l), margin, y);
+          y += lineH;
+        }
+        y += 2;
+        break;
+      }
+      case "table": {
+        y = addPageIfNeeded(y + 3);
+        y = drawTableInPDF(pdf, block.table, margin, y, usableWidth, lineH, pageHeight, margin);
+        y += 4;
+        break;
+      }
+      case "chart": {
+        const dataTable = chartToTableData(block.chart);
+        if (block.chart.title) {
+          y = addPageIfNeeded(y + 6);
+          pdf.setFont("times", "italic");
+          pdf.setFontSize(10);
+          pdf.text(block.chart.title + " (chart data)", margin, y);
+          pdf.setFont("times", "normal");
+          pdf.setFontSize(12);
+          y += lineH + 2;
+        }
+        y = addPageIfNeeded(y + lineH);
+        y = drawTableInPDF(pdf, dataTable, margin, y, usableWidth, lineH, pageHeight, margin);
+        y += 4;
+        break;
+      }
+      case "hr": {
+        y = addPageIfNeeded(y + 4);
+        pdf.setDrawColor(200, 200, 200);
+        pdf.line(margin, y, pageWidth - margin, y);
+        y += 8;
+        break;
+      }
+      case "list": {
+        for (let i = 0; i < block.items.length; i++) {
+          const prefix = block.ordered ? `${i + 1}. ` : "• ";
+          const text = prefix + block.items[i];
+          const lines = pdf.splitTextToSize(text, usableWidth);
+          for (const l of lines) {
+            y = addPageIfNeeded(y + lineH);
+            pdf.text(String(l), margin, y);
+            y += lineH;
+          }
+        }
+        y += 2;
+        break;
+      }
+    }
+  }
+
+  pdf.save(`${(title || "document").replace(/[^a-z0-9]/gi, "_")}.pdf`);
+}
+
+// ---------- DOCX ----------
+
+function buildDocxBlocks(blocks: ContentBlock[]) {
+  const children: (Paragraph | Table)[] = [];
+
   for (const block of blocks) {
     switch (block.type) {
       case "heading1":
@@ -134,39 +342,147 @@ function buildDocxBlocks(blocks: ContentBlock[]): Paragraph[] {
         children.push(new Paragraph({ text: block.text, heading: HeadingLevel.HEADING_3 }));
         break;
       case "paragraph":
-        children.push(new Paragraph({ children: [new TextRun({ text: block.text, size: 24 })] }));
+        children.push(
+          new Paragraph({
+            children: [new TextRun({ text: block.text, font: "Times New Roman", size: 24 })],
+            spacing: { after: 120 },
+          })
+        );
         break;
+      case "table": {
+        const cols = block.table.headers.length || (block.table.rows[0]?.length || 1);
+        const rows: TableRow[] = [];
+
+        if (block.table.headers.length) {
+          rows.push(
+            new TableRow({
+              tableHeader: true,
+              children: block.table.headers.map(h =>
+                new TableCell({
+                  children: [new Paragraph({ text: h, alignment: AlignmentType.CENTER })],
+                  shading: { type: "clear", fill: "F0F0F0" },
+                })
+              ),
+            })
+          );
+        }
+
+        for (const row of block.table.rows) {
+          rows.push(
+            new TableRow({
+              children: row.map(c =>
+                new TableCell({
+                  children: [new Paragraph({ text: c, alignment: AlignmentType.LEFT })],
+                })
+              ),
+            })
+          );
+        }
+
+        children.push(
+          new Table({
+            rows,
+            width: { size: 100, type: WidthType.PERCENTAGE },
+          })
+        );
+        children.push(new Paragraph({ text: "" }));
+        break;
+      }
+      case "chart": {
+        const dataTable = chartToTableData(block.chart);
+        if (block.chart.title) {
+          children.push(
+            new Paragraph({
+              children: [new TextRun({ text: block.chart.title + " (chart data)", font: "Times New Roman", size: 20, italics: true })],
+              spacing: { after: 60 },
+            })
+          );
+        }
+
+        const cols = dataTable.headers.length || (dataTable.rows[0]?.length || 1);
+        const rows: TableRow[] = [];
+
+        if (dataTable.headers.length) {
+          rows.push(
+            new TableRow({
+              tableHeader: true,
+              children: dataTable.headers.map(h =>
+                new TableCell({
+                  children: [new Paragraph({ text: h, alignment: AlignmentType.CENTER })],
+                  shading: { type: "clear", fill: "F0F0F0" },
+                })
+              ),
+            })
+          );
+        }
+
+        for (const row of dataTable.rows) {
+          rows.push(
+            new TableRow({
+              children: row.map(c =>
+                new TableCell({
+                  children: [new Paragraph({ text: c, alignment: AlignmentType.LEFT })],
+                })
+              ),
+            })
+          );
+        }
+
+        children.push(
+          new Table({
+            rows,
+            width: { size: 100, type: WidthType.PERCENTAGE },
+          })
+        );
+        children.push(new Paragraph({ text: "" }));
+        break;
+      }
       case "hr":
-        children.push(new Paragraph({ border: { bottom: { color: "auto", space: 1, style: BorderStyle.SINGLE, size: 6 } } }));
+        children.push(new Paragraph({ text: "" }));
+        children.push(
+          new Paragraph({
+            children: [new TextRun({ text: "─".repeat(50), font: "Times New Roman", size: 12 })],
+          })
+        );
+        children.push(new Paragraph({ text: "" }));
         break;
-      case "table":
-        children.push(new Paragraph({
-          children: [new TextRun({ text: `[Table: ${block.table.headers.join(", ")}]` })],
-        }));
-        break;
-      case "list":
+      case "list": {
         for (let i = 0; i < block.items.length; i++) {
           const prefix = block.ordered ? `${i + 1}. ` : "• ";
-          children.push(new Paragraph({ children: [new TextRun({ text: prefix + block.items[i] })] }));
+          children.push(
+            new Paragraph({
+              children: [new TextRun({ text: prefix + block.items[i], font: "Times New Roman", size: 24 })],
+              spacing: { after: 60 },
+            })
+          );
         }
+        children.push(new Paragraph({ text: "" }));
         break;
+      }
     }
   }
+
   return children;
 }
 
 async function exportToDOCX(title: string, content: string): Promise<void> {
   const blocks = parseContent(content);
+
   const docChildren = [
-    new Paragraph({ text: title || "Untitled Document", heading: HeadingLevel.HEADING_1 }),
+    new Paragraph({
+      text: title || "Untitled Document",
+      heading: HeadingLevel.HEADING_1,
+    }),
     new Paragraph({ text: "" }),
     ...buildDocxBlocks(blocks),
   ];
+
   const doc = new Document({
     sections: [{ properties: {}, children: docChildren }],
     creator: "Whimsical Writer",
     title: title,
   });
+
   const blob = await Packer.toBlob(doc);
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");

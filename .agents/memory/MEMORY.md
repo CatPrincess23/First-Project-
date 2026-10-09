@@ -1,1 +1,2 @@
 - [Updated website reference](website-reference.md) — use the user-provided Vercel site as the visual reference; do not assume local code is synchronized.
+- [Tool output integrity](tool-output-integrity.md) — large shell responses can lose content silently; chunk transfers and verify hashes.
