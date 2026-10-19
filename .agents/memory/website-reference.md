@@ -14,3 +14,9 @@ Keep the locally designed landing page as the public entry page, and use the upd
 **Why:** The user clarified that the gold dashboard is the destination after the landing page, not a replacement for it. An earlier whole-app sync incorrectly removed the landing page.
 
 **How to apply:** Preserve the landing page during future syncs and keep its start buttons connected to the updated gold dashboard. Preserve Replit's managed preview configuration. Keep the user's existing external Clerk instance; do not provision a different user store merely because the local preview lacks credentials.
+
+The user also requires the Build preview to open on the landing page, not the sign-in screen.
+
+**Why:** They repeatedly reported seeing sign-in in Build even while the landing page was visible on the canvas.
+
+**How to apply:** Verify the actual preview entry experience rather than assuming that a successful screenshot of the root route fixes an already-open preview. Preserve normal sign-in and callback routes.

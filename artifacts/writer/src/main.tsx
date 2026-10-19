@@ -2,7 +2,12 @@ import { ClerkProvider } from "@clerk/react";
 import { ui } from "@clerk/ui";
 import { createRoot } from "react-dom/client";
 import App from "./App";
+import { resetStalePreviewEntry } from "./lib/dev-preview";
 import "./index.css";
+
+if (import.meta.env.DEV) {
+  resetStalePreviewEntry(window, import.meta.env.BASE_URL);
+}
 
 const PUBLISHABLE_KEY = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY || "";
 
