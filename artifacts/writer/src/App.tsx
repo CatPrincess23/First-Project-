@@ -10,6 +10,7 @@ import { setupGuestId } from "@/lib/guest-id";
 import Documents from "@/pages/documents";
 import Editor from "@/pages/editor";
 import WorldBuilding from "@/pages/world";
+import LandingPage from "@/pages/landing";
 import { useCreateDocument, getListDocumentsQueryKey } from "@workspace/api-client-react";
 
 import { Button } from "@/components/ui/button";
@@ -78,12 +79,6 @@ class ErrorBoundary extends Component<{ children: React.ReactNode }, { hasError:
 const queryClient = new QueryClient();
 
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
-
-function HomeRedirect() {
-  const [, setLocation] = useLocation();
-  useEffect(() => { setLocation("/sign-in"); }, [setLocation]);
-  return null;
-}
 
 function DocumentsRedirect() {
   const [, setLocation] = useLocation();
@@ -184,7 +179,7 @@ function Router() {
       <Route path="/sign-up/*?">
         <SignUpPage />
       </Route>
-      <Route path="/" component={HomeRedirect} />
+      <Route path="/" component={LandingPage} />
       <Route path="/documents" component={Documents} />
       <Route path="/dashboard" component={Documents} />
       <Route path="/chat" component={DocumentsRedirect} />

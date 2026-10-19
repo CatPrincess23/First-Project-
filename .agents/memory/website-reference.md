@@ -9,8 +9,8 @@ The user identified https://whimsicalwriter.vercel.app/documents as their update
 
 **How to apply:** Consult the supplied live website for visual reference. Do not assume the workspace code or canvas preview matches the external deployment, or that editing local code updates Vercel.
 
-The user approved replacing the whole older local app with the latest GitHub version, rather than preserving the locally designed landing page.
+Keep the locally designed landing page as the public entry page, and use the updated GitHub app for the dashboard and editor after visitors click “Let’s get started.”
 
-**Why:** The older purple preview differed from the user's working gold website.
+**Why:** The user clarified that the gold dashboard is the destination after the landing page, not a replacement for it. An earlier whole-app sync incorrectly removed the landing page.
 
-**How to apply:** Use the updated GitHub app as the source of truth. Preserve Replit's managed preview configuration when syncing. Keep the user's existing external Clerk instance; do not provision a different user store merely because the local preview lacks credentials.
+**How to apply:** Preserve the landing page during future syncs and keep its start buttons connected to the updated gold dashboard. Preserve Replit's managed preview configuration. Keep the user's existing external Clerk instance; do not provision a different user store merely because the local preview lacks credentials.
