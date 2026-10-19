@@ -9,11 +9,11 @@ The user identified https://whimsicalwriter.vercel.app/documents as their update
 
 **How to apply:** Consult the supplied live website for visual reference. Do not assume the workspace code or canvas preview matches the external deployment, or that editing local code updates Vercel.
 
-Keep the locally designed landing page as the public entry page, and use the updated GitHub app for the dashboard and editor after visitors click “Let’s get started.”
+Keep the locally designed landing page as the public entry page. “Let’s get started” must open the sign-in / continue-as-guest page, not the dashboard directly. Only after sign-in or choosing guest should visitors enter the updated gold app.
 
 **Why:** The user clarified that the gold dashboard is the destination after the landing page, not a replacement for it. An earlier whole-app sync incorrectly removed the landing page.
 
-**How to apply:** Preserve the landing page during future syncs and keep its start buttons connected to the updated gold dashboard. Preserve Replit's managed preview configuration. Keep the user's existing external Clerk instance; do not provision a different user store merely because the local preview lacks credentials.
+**How to apply:** Preserve the landing page during future syncs. Keep the entry flow as landing page → sign-in or continue as guest → updated gold dashboard. Preserve Replit's managed preview configuration. Keep the user's existing external Clerk instance; do not provision a different user store merely because the local preview lacks credentials.
 
 The user also requires the Build preview to open on the landing page, not the sign-in screen.
 

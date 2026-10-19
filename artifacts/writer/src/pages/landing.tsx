@@ -342,7 +342,7 @@ export default function LandingPage() {
         @keyframes cursor-blink { 0%,100% { opacity: 1 } 50% { opacity: 0 } }
       `}</style>
 
-      <Nav onStart={() => setLocation("/documents")} />
+      <Nav onStart={() => setLocation("/sign-in")} />
 
       <main
         ref={mainRef}
@@ -384,7 +384,7 @@ export default function LandingPage() {
               <button
                 className="inline-flex items-center gap-2 rounded-full px-8 text-base font-semibold text-black transition-all hover:-translate-y-0.5 hover:brightness-110 active:scale-95"
                 style={{ height: "3.25rem", background: "linear-gradient(135deg, #d97706 0%, #fbbf24 100%)", boxShadow: "0 4px 30px rgba(217,119,6,0.44)" }}
-                onClick={() => setLocation("/documents")}
+                onClick={() => setLocation("/sign-in")}
               >
                 Let’s get started <ArrowRight className="w-4 h-4" />
               </button>
@@ -531,7 +531,7 @@ export default function LandingPage() {
               <button
                 className="inline-flex items-center gap-2 rounded-full px-10 h-16 text-lg font-semibold text-black transition-all hover:-translate-y-1 hover:brightness-110 active:scale-95"
                 style={{ background: "linear-gradient(135deg, #d97706 0%, #fbbf24 100%)", boxShadow: "0 10px 50px rgba(217,119,6,0.5)" }}
-                onClick={() => setLocation("/documents")}
+                onClick={() => setLocation("/sign-in")}
               >
                 Let’s get started <ArrowRight className="w-5 h-5" />
               </button>
