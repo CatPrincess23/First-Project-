@@ -28,6 +28,9 @@ jobs:
       - name: Test guest identity security
         working-directory: Writer-Assistant
         run: node --test artifacts/api-server/src/middlewares/identity.test.mjs
+      - name: Test API helpers
+        working-directory: Writer-Assistant
+        run: pnpm --filter @workspace/api-server test
       - name: Build production app and API
         working-directory: Writer-Assistant
         run: pnpm run build:vercel

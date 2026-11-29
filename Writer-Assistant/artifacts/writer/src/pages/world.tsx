@@ -18,22 +18,25 @@ import { UpgradeModal } from "@/components/upgrade-modal";
 
 type EntityType = "character" | "place" | "item";
 
-const ENTITY_CONFIGS: Record<EntityType, { icon: React.ElementType; label: string; fields: string[]; color: string }> = {
+const ENTITY_CONFIGS: Record<EntityType, { icon: React.ElementType; label: string; singular: string; fields: string[]; color: string }> = {
   character: {
     icon: User,
     label: "Characters",
+    singular: "Character",
     color: "bg-blue-500/10 text-blue-600 dark:text-blue-400",
     fields: ["Appearance", "Personality", "Role", "Arc", "Motivation", "Background"],
   },
   place: {
     icon: MapPin,
     label: "Places",
+    singular: "Place",
     color: "bg-green-500/10 text-green-600 dark:text-green-400",
     fields: ["Geography", "Culture", "Lore", "Climate", "Notable Features", "History"],
   },
   item: {
     icon: Package,
     label: "Items & Objects",
+    singular: "Item",
     color: "bg-amber-400/15 text-amber-500 dark:text-amber-300",
     fields: ["Description", "Origin", "Powers/Properties", "Current Owner", "Significance", "History"],
   },
@@ -109,7 +112,7 @@ function EntityForm({ entity, onSave, onCancel, documentId, isLoading }: any) {
     <div className="space-y-4">
       <div className="space-y-2">
         <label className="text-sm font-medium">Name</label>
-        <Input value={name} onChange={e => setName(e.target.value)} placeholder={`${config.label.slice(0, -1)} name...`} />
+        <Input value={name} onChange={e => setName(e.target.value)} placeholder={`${config.singular} name...`} />
       </div>
       {config.fields.map(field => (
         <div key={field} className="space-y-2">
@@ -215,7 +218,7 @@ export default function WorldBuilding({ params }: { params: { id: string } }) {
         <div className="flex items-center gap-2">
           {clerkEnabled && <UserButton />}
           <Button size="sm" onClick={() => setShowCreateDialog(true)} className="gap-2">
-            <Plus className="w-4 h-4" /> New {ENTITY_CONFIGS[activeTab].label.slice(0, -1)}
+            <Plus className="w-4 h-4" /> New {ENTITY_CONFIGS[activeTab].singular}
           </Button>
         </div>
       </header>
@@ -248,7 +251,7 @@ export default function WorldBuilding({ params }: { params: { id: string } }) {
                     <h3 className="font-medium mb-1">No {config.label.toLowerCase()} yet</h3>
                     <p className="text-muted-foreground text-sm mb-4">Build your world by adding {config.label.toLowerCase()}.</p>
                     <Button onClick={() => setShowCreateDialog(true)} size="sm" className="gap-2">
-                      <Plus className="w-4 h-4" /> Add {config.label.slice(0, -1)}
+                      <Plus className="w-4 h-4" /> Add {config.singular}
                     </Button>
                   </div>
                 ) : (
@@ -299,7 +302,7 @@ export default function WorldBuilding({ params }: { params: { id: string } }) {
       <Dialog open={showCreateDialog} onOpenChange={setShowCreateDialog}>
         <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>New {ENTITY_CONFIGS[activeTab].label.slice(0, -1)}</DialogTitle>
+            <DialogTitle>New {ENTITY_CONFIGS[activeTab].singular}</DialogTitle>
           </DialogHeader>
           <EntityForm entity={{ type: activeTab }} onSave={handleCreate} onCancel={() => setShowCreateDialog(false)} documentId={documentId} isLoading={createEntity.isPending} />
         </DialogContent>

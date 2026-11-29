@@ -1,4 +1,4 @@
-import { Component, useEffect } from "react";
+import { Component, Suspense, lazy, useEffect } from "react";
 import { Switch, Route, Router as WouterRouter, useLocation } from "wouter";
 import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
@@ -7,9 +7,19 @@ import NotFound from "@/pages/not-found";
 import { ProProvider } from "@/lib/pro-context";
 import { ThemeProvider } from "@/lib/theme";
 import { setupGuestId } from "@/lib/guest-id";
-import Documents from "@/pages/documents";
-import Editor from "@/pages/editor";
-import WorldBuilding from "@/pages/world";
+// Pages load on demand so /sign-in does not download the editor (TipTap,
+// PDF/DOCX export, charts). They are prefetched after first paint, so
+// opening a page later is still instant.
+const loadDocuments = () => import("@/pages/documents");
+const loadEditor = () => import("@/pages/editor");
+const loadWorld = () => import("@/pages/world");
+const Documents = lazy(loadDocuments);
+const Editor = lazy(loadEditor);
+const WorldBuilding = lazy(loadWorld);
+
+const PageSpinner = () => (
+  <div className="min-h-screen flex items-center justify-center bg-background"><div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin" /></div>
+);
 import { useCreateDocument, getListDocumentsQueryKey } from "@workspace/api-client-react";
 
 import { Button } from "@/components/ui/button";
@@ -81,13 +91,13 @@ const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
 
 function HomeRedirect() {
   const [, setLocation] = useLocation();
-  useEffect(() => { setLocation("/sign-in"); }, [setLocation]);
+  useEffect(() => { setLocation("/sign-in", { replace: true }); }, [setLocation]);
   return null;
 }
 
 function DocumentsRedirect() {
   const [, setLocation] = useLocation();
-  useEffect(() => { setLocation("/documents"); }, [setLocation]);
+  useEffect(() => { setLocation("/documents", { replace: true }); }, [setLocation]);
   return null;
 }
 
@@ -97,7 +107,10 @@ function EditorNewRedirect() {
   const createDoc = useCreateDocument();
   useEffect(() => {
     createDoc.mutate({ data: { title: "Untitled Document", content: "" } }, {
-      onSuccess: (newDoc) => { queryClient.invalidateQueries({ queryKey: getListDocumentsQueryKey() }); setLocation(`/editor/${newDoc.id}`); }
+      // replace: Back from the new document must not land on /editor/new
+      // again, which would create another empty document.
+      onSuccess: (newDoc) => { queryClient.invalidateQueries({ queryKey: getListDocumentsQueryKey() }); setLocation(`/editor/${newDoc.id}`, { replace: true }); },
+      onError: () => setLocation("/documents", { replace: true }),
     });
   }, []);
   return <div className="min-h-screen flex items-center justify-center bg-background"><div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin" /></div>;
@@ -176,7 +189,12 @@ function SignUpPage() {
 }
 
 function Router() {
+  useEffect(() => {
+    const t = setTimeout(() => { void loadDocuments(); void loadEditor(); void loadWorld(); }, 1500);
+    return () => clearTimeout(t);
+  }, []);
   return (
+    <Suspense fallback={<PageSpinner />}>
     <Switch>
       <Route path="/sign-in/*?">
         <SignInPage />
@@ -195,6 +213,7 @@ function Router() {
       <Route path="/world/:id" component={WorldBuilding} />
       <Route component={NotFound} />
     </Switch>
+    </Suspense>
   );
 }
 

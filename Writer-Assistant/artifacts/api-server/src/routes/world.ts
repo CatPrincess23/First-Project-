@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { db, worldEntitiesTable } from "@workspace/db";
+import { db, documentsTable, worldEntitiesTable } from "@workspace/db";
 import { eq, and } from "drizzle-orm";
 import { getUserId } from "../middlewares/identity";
 
@@ -31,6 +31,7 @@ function serializeEntity(e: any) {
 }
 
 function validateEntityInput(body: any): { valid: boolean; data?: any; error?: string } {
+  if (!body || typeof body !== "object") return { valid: false, error: "JSON body required" };
   if (!body.type || !["character", "place", "item"].includes(body.type)) return { valid: false, error: "type must be character, place, or item" };
   if (!body.name || typeof body.name !== "string" || !body.name.trim()) return { valid: false, error: "name is required" };
   return { valid: true, data: { type: body.type, name: body.name.trim(), fields: body.fields || {}, imageUrl: body.imageUrl ?? null } };
@@ -55,6 +56,9 @@ router.post("/", async (req, res) => {
   const parsed = validateEntityInput(req.body);
   if (!parsed.valid) { res.status(400).json({ error: parsed.error }); return; }
   const userId = getUserId(req);
+  const [doc] = await db.select({ id: documentsTable.id }).from(documentsTable)
+    .where(and(eq(documentsTable.id, documentId), eq(documentsTable.userId, userId)));
+  if (!doc) { res.status(404).json({ error: "Document not found" }); return; }
   const [entity] = await db.insert(worldEntitiesTable)
     .values({ documentId, userId, ...parsed.data })
     .returning();
@@ -66,6 +70,7 @@ router.patch("/:entityId", async (req, res) => {
   const documentId = getParam(req, "documentId");
   const entityId = Number(req.params.entityId);
   if (isNaN(documentId) || isNaN(entityId)) { res.status(400).json({ error: "Invalid ID" }); return; }
+  if (!req.body || typeof req.body !== "object") { res.status(400).json({ error: "JSON body required" }); return; }
   const userId = getUserId(req);
   const updates: any = { updatedAt: new Date() };
   if (req.body.name && typeof req.body.name === "string") updates.name = req.body.name.trim();

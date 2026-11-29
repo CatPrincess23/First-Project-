@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { db, documentsTable, documentVersionsTable, worldEntitiesTable, conversations } from "@workspace/db";
+import { db, documentsTable, documentVersionsTable, worldEntitiesTable, conversations, chaptersTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
 import { getSignedGuestId } from "../middlewares/identity";
 
@@ -31,6 +31,13 @@ router.post("/claim-documents", async (req, res) => {
       .set({ userId: clerkUserId })
       .where(eq(documentsTable.userId, guestId))
       .returning({ id: documentsTable.id });
+
+    // Chapter routes filter by userId, so chapters must move with their document
+    // or the signed-in owner gets 404s when editing them.
+    await tx
+      .update(chaptersTable)
+      .set({ userId: clerkUserId })
+      .where(eq(chaptersTable.userId, guestId));
 
     await tx
       .update(documentVersionsTable)

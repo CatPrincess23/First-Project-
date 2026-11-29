@@ -22,7 +22,11 @@ export function useListChapters(documentId: number, enabled = true) {
       return res.json() as Promise<Chapter[]>;
     },
     enabled: enabled && !!documentId && !isNaN(documentId),
-    staleTime: 60000,
+    // Saves update local editor state, not this cache. A cached list would
+    // reopen the document with old chapter text, and the next keystroke would
+    // save that old text over the newer server copy. Always load fresh.
+    staleTime: 0,
+    gcTime: 0,
     refetchOnWindowFocus: false,
   });
 }

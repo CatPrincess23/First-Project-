@@ -2,6 +2,7 @@ import { Router } from "express";
 import { db, conversations, documentsTable, documentVersionsTable } from "@workspace/db";
 import { eq, and, desc } from "drizzle-orm";
 import { getUserId } from "../middlewares/identity";
+import { countWords } from "../lib/text";
 import {
   CreateDocumentBody,
   UpdateDocumentBody,
@@ -16,24 +17,6 @@ import {
 
 const router = Router();
 
-function decodeEntities(text: string): string {
-  return text
-    .replace(/&nbsp;/g, " ")
-    .replace(/&amp;/g, "&")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&#x27;/g, "'")
-    .replace(/&#x2F;/g, "/")
-    .replace(/&#(\d+);/g, (_, c) => String.fromCharCode(parseInt(c, 10)))
-    .replace(/&#x([0-9a-fA-F]+);/g, (_, c) => String.fromCharCode(parseInt(c, 16)));
-}
-
-function countWords(text: string): number {
-  const stripped = decodeEntities(text).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
-  return stripped ? stripped.split(/\s+/).length : 0;
-}
 
 function toIso(value: any) {
   return value instanceof Date ? value.toISOString() : value;
