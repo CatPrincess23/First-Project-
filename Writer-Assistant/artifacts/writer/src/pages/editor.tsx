@@ -18,9 +18,8 @@ import { Progress } from "@/components/ui/progress";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { usePro } from "@/lib/pro-context";
 import { useTheme } from "@/lib/theme";
-import { ENTITY_MAP } from "@/lib/html";
+import { ENTITY_MAP, escapeHtml } from "@/lib/html";
 import { useToast } from "@/hooks/use-toast";
-import { exportToPDF, exportToDOCX } from "@/lib/export";
 import RichTextEditor, { type RichTextEditorHandle } from "@/components/rich-text-editor";
 import {
   ArrowLeft, Sparkles, Image as ImageIcon, CheckCircle, Save, Loader2, Wand2,
@@ -220,7 +219,11 @@ export default function Editor({ params }: { params: { id: string } }) {
 
   const { data: aiUsage } = useQuery<{ today: { totalTokens: number; requests: number }; dailyLimit: number; isUsingOwnKey: boolean }>({
     queryKey: ["ai-usage"],
-    queryFn: async () => (await fetch("/api/ai/usage")).json(),
+    queryFn: async () => {
+      const res = await fetch("/api/ai/usage");
+      if (!res.ok) throw new Error(`usage ${res.status}`);
+      return res.json();
+    },
     staleTime: 10000,
     refetchInterval: 15000,
   });
@@ -566,10 +569,10 @@ export default function Editor({ params }: { params: { id: string } }) {
     setEditorReady(true);
   }, [document, chaptersQuery.data, chaptersQuery.isLoading, documentId, applyEditorContent, createChapter]);
 
-  const updateDocMutate = useRef(updateDocument.mutate);
-  updateDocMutate.current = updateDocument.mutate;
-  const updateChapterMutate = useRef(updateChapter.mutate);
-  updateChapterMutate.current = updateChapter.mutate;
+  const updateDocAsync = useRef(updateDocument.mutateAsync);
+  updateDocAsync.current = updateDocument.mutateAsync;
+  const updateChapterAsync = useRef(updateChapter.mutateAsync);
+  updateChapterAsync.current = updateChapter.mutateAsync;
 
   // Rebuild the full-document content (all chapters joined) so consumers that
   // still read documents.content (dashboard word counts, world-building scans,
@@ -586,33 +589,38 @@ export default function Editor({ params }: { params: { id: string } }) {
     if (newTitle === lastSavedRef.current.title && newContent === lastSavedRef.current.content) return;
     const activeId = activeChapterIdRef.current;
     const activeChapter = activeId != null ? chaptersRef.current.find((c) => c.id === activeId) : null;
-    const chapterChanged = activeChapter ? activeChapter.content !== newContent : false;
+    // Compare with the last text the server CONFIRMED (lastSavedRef), not the
+    // optimistic local copy below, so a failed or out-of-order chapter save
+    // is sent again on the next save instead of being treated as unchanged.
+    const chapterChanged = activeChapter ? lastSavedRef.current.content !== newContent : false;
     setIsSaving(true);
-    // 1. Persist the active chapter's content (only when it changed).
+    const fullContent = rebuildFullContent(newContent);
+    // 1. Persist the active chapter's content (only when it changed). Update
+    // local chapter state now, so switching away and back (or exporting)
+    // before the request returns uses the newest text.
+    let chapterSave: Promise<unknown> = Promise.resolve();
     if (activeId != null && chapterChanged) {
-      updateChapterMutate.current(
-        { id: activeId, data: { content: newContent } },
-        {
-          onSuccess: (updated) => {
-            setChapters((prev) => prev.map((c) => (c.id === updated.id ? { ...c, content: updated.content, wordCount: updated.wordCount, title: updated.title } : c)));
-          },
-        },
-      );
+      chaptersRef.current = chaptersRef.current.map((c) => (c.id === activeId ? { ...c, content: newContent } : c));
+      setChapters(chaptersRef.current);
+      chapterSave = updateChapterAsync.current({ id: activeId, data: { content: newContent } }).then((updated) => {
+        setChapters((prev) => prev.map((c) => (c.id === updated.id ? { ...c, wordCount: updated.wordCount, title: updated.title } : c)));
+      });
     }
     // 2. Sync the parent document (title + rebuilt full content) so stats /
     // world / dashboard word counts reflect all chapters.
-    updateDocMutate.current(
-      { id: documentId, data: { title: newTitle, content: rebuildFullContent(newContent) } },
-      {
-        onSuccess: (updatedDoc) => {
-          lastSavedRef.current = { title: updatedDoc.title, content: newContent };
-          queryClient.setQueryData(getGetDocumentQueryKey(documentId), (old: any) =>
-            old ? { ...old, ...updatedDoc, updatedAt: updatedDoc.updatedAt } : old
-          );
-          setTimeout(() => setIsSaving(false), 1000);
-        },
-        onError: () => { setIsSaving(false); toast({ title: "Failed to save", variant: "destructive" }); }
-      }
+    const docSave = updateDocAsync.current({ id: documentId, data: { title: newTitle, content: fullContent } }).then((updatedDoc) => {
+      queryClient.setQueryData(getGetDocumentQueryKey(documentId), (old: any) =>
+        old ? { ...old, ...updatedDoc, updatedAt: updatedDoc.updatedAt } : old
+      );
+    });
+    // Only mark as saved when BOTH writes succeeded, and only if the user is
+    // still on the chapter this save was for.
+    Promise.all([chapterSave, docSave]).then(
+      () => {
+        if (activeChapterIdRef.current === activeId) lastSavedRef.current = { title: newTitle, content: newContent };
+        setTimeout(() => setIsSaving(false), 1000);
+      },
+      () => { setIsSaving(false); toast({ title: "Failed to save", variant: "destructive" }); },
     );
   }, [documentId, queryClient, toast, rebuildFullContent]);
 
@@ -642,11 +650,11 @@ export default function Editor({ params }: { params: { id: string } }) {
   titleRef.current = title;
 
   useEffect(() => {
-    if (initRef.current !== documentId) return;
+    if (!editorReady) return;
     // Use refs so the interval is not re-created on every keystroke
     const interval = setInterval(() => saveContent(titleRef.current, contentSnapshotRef.current), 60000);
     return () => clearInterval(interval);
-  }, [documentId, saveContent]);
+  }, [editorReady, saveContent]);
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
@@ -914,16 +922,20 @@ export default function Editor({ params }: { params: { id: string } }) {
     setIsExporting(true);
     await new Promise(r => setTimeout(r, 50));
     try {
-      const allChapters = chaptersQuery.data;
+      // Live chapter state (not the load-time query cache), with the active
+      // chapter's unsaved text, so the export matches what the writer sees.
+      const allChapters = chaptersRef.current.map((ch) => (ch.id === activeChapterIdRef.current ? { ...ch, content } : ch));
       let combinedContent: string;
-      if (allChapters && allChapters.length > 1) {
-        combinedContent = allChapters
+      if (allChapters.length > 1) {
+        combinedContent = [...allChapters]
           .sort((a, b) => a.position - b.position)
-          .map(ch => `<h2>${ch.title}</h2>\n${ch.content}`)
+          .map(ch => `<h2>${escapeHtml(ch.title)}</h2>\n${ch.content}`)
           .join("\n\n");
       } else {
         combinedContent = content;
       }
+      // Loaded on demand: jspdf and docx are large and only needed here.
+      const { exportToPDF, exportToDOCX } = await import("@/lib/export");
       if (format === "pdf") await exportToPDF(title, combinedContent);
       else await exportToDOCX(title, combinedContent);
     } catch (e) {
@@ -1008,9 +1020,11 @@ export default function Editor({ params }: { params: { id: string } }) {
     if (id === activeChapterIdRef.current) return;
     const target = chaptersRef.current.find((c) => c.id === id);
     if (!target) return;
+    // Save the current chapter while it is still the active one. Saving after
+    // setActiveChapterId wrote the old chapter's text into the new chapter.
+    flushSave();
     setActiveChapterId(id);
     setTimeout(() => {
-      flushSave();
       applyEditorContent(target.content);
       latestHtmlRef.current = target.content;
       lastSavedRef.current = { title: titleRef.current, content: target.content };
@@ -1212,7 +1226,9 @@ export default function Editor({ params }: { params: { id: string } }) {
       el.removeEventListener("wheel", onWheel);
       el.removeEventListener("touchend", onTouchEnd);
     };
-  }, [switchChapter]);
+    // editorReady: the scroll container does not exist on the first render
+    // (a loader shows first), so the effect must run again once it mounts.
+  }, [switchChapter, editorReady]);
 
   const desktopSidebar = useMemo(() => (
 <div className="flex shrink-0">
@@ -1666,6 +1682,14 @@ export default function Editor({ params }: { params: { id: string } }) {
         </div>
         <div className="flex-1 space-y-3 overflow-y-auto min-h-0" style={{ contain: "layout paint style" }}>
           {chatMessages.length === 0 && <p className="text-xs text-muted-foreground text-center py-8">Start a conversation.</p>}
+          {chatMessages.map((msg, i) => (
+            <div key={i} className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}>
+              <div className={`max-w-[85%] p-3 rounded-lg text-sm ${msg.role === "user" ? "bg-primary text-primary-foreground" : "bg-secondary/70 text-secondary-foreground"}`}>
+                <p className="whitespace-pre-wrap leading-relaxed">{msg.content}</p>
+              </div>
+            </div>
+          ))}
+          {isChatLoading && <div className="flex justify-start"><div className="bg-secondary/70 p-3 rounded-lg"><Loader2 className="w-4 h-4 animate-spin text-muted-foreground" /></div></div>}
         </div>
         <div className="flex gap-2 pt-2 border-t shrink-0">
           <textarea value={chatInput} onChange={(e) => setChatInput(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); stableHandleSendChat(); } }} placeholder="Type a message..." className="flex-1 text-sm bg-background border rounded-lg px-3 py-2 resize-none outline-none focus:ring-1 focus:ring-primary min-h-[36px] max-h-20" rows={1} />
@@ -1740,7 +1764,7 @@ export default function Editor({ params }: { params: { id: string } }) {
             // the heavy synchronous editor unmount (ProseMirror teardown + React
             // reconciliation) runs — this was blocking paint for ~400ms (INP).
             setTimeout(() => setLocation("/documents"), 0);
-          }} className="shrink-0 text-muted-foreground">
+          }} className="shrink-0 text-muted-foreground" aria-label="Back to documents" title="Back to documents">
             <ArrowLeft className="w-4 h-4" />
           </Button>
           {readMode ? (
@@ -1756,6 +1780,7 @@ export default function Editor({ params }: { params: { id: string } }) {
               }}
               className="border-0 shadow-none font-serif text-lg bg-transparent px-0 focus-visible:ring-0 min-w-0"
               placeholder="Untitled Document"
+              aria-label="Document title"
             />
           )}
         </div>
@@ -1767,21 +1792,21 @@ export default function Editor({ params }: { params: { id: string } }) {
                 <EyeOff className="w-4 h-4" />
                 <span>Exit Read</span>
               </Button>
-              <Button variant="ghost" size="icon" id="tour-editor-theme" onClick={toggleTheme} className="text-muted-foreground h-8 w-8">
+              <Button variant="ghost" size="icon" id="tour-editor-theme" onClick={toggleTheme} className="text-muted-foreground h-8 w-8" aria-label="Toggle theme" title="Toggle theme">
                 {theme === "dark" ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
               </Button>
               {clerkEnabled && <UserButton />}
             </>
           ) : (
             <>
-              <Button variant="outline" size="sm" id="tour-editor-readmode" onClick={() => setReadMode(true)} className="h-8 gap-1.5 shrink-0 text-muted-foreground hover:text-foreground" title="Read mode (distraction-free)">
+              <Button variant="outline" size="sm" id="tour-editor-readmode" onClick={() => setReadMode(true)} className="h-8 gap-1.5 shrink-0 text-muted-foreground hover:text-foreground px-2 sm:px-3" title="Read mode (distraction-free)" aria-label="Read mode">
                 <Eye className="w-4 h-4" />
-                <span>Read</span>
+                <span className="hidden sm:inline">Read</span>
               </Button>
               <div className="flex items-center gap-1.5 text-xs text-muted-foreground mr-1 sm:mr-2">
                 {isSaving ? <Loader2 className="w-3 h-3 animate-spin" /> : <Save className="w-3 h-3 text-green-500 dark:text-green-400" />}
                 <span className="hidden sm:inline">{isSaving ? "Saving..." : "Saved"}</span>
-                <span className="mx-1">·</span>
+                <span className="mx-1 hidden sm:inline">·</span>
                 {selectedWordCount > 0 ? (
                   <span className="text-primary font-medium">{selectedWordCount.toLocaleString()} words</span>
                 ) : (
@@ -1795,7 +1820,7 @@ export default function Editor({ params }: { params: { id: string } }) {
                 <span className="mx-1 hidden md:inline">·</span>
                 <span id="tour-editor-tokens" className="hidden md:inline-flex items-center gap-1" title="AI tokens used today">
                   <Zap className="w-3 h-3 text-amber-400 dark:text-amber-300" />
-                  {(aiUsage?.today.totalTokens ?? 0).toLocaleString()}
+                  {(aiUsage?.today?.totalTokens ?? 0).toLocaleString()}
                   {hasUserKey || aiUsage?.isUsingOwnKey ? (
                     <span className="text-[10px] font-medium text-emerald-600 dark:text-emerald-400">own key</span>
                   ) : (
@@ -1808,6 +1833,7 @@ export default function Editor({ params }: { params: { id: string } }) {
                   onClick={() => setShowApiKeyDialog(true)}
                   className="text-muted-foreground/50 hover:text-muted-foreground transition-colors"
                   title="API key settings"
+                  aria-label="API key settings"
                 >
                   <KeyRound className="w-3 h-3" />
                 </button>
@@ -1823,7 +1849,7 @@ export default function Editor({ params }: { params: { id: string } }) {
                   <Sparkles className="w-4 h-4" />
                 </Button>
               )}
-              <Button variant="ghost" size="icon" id="tour-editor-theme" onClick={toggleTheme} className="text-muted-foreground h-8 w-8">
+              <Button variant="ghost" size="icon" id="tour-editor-theme" onClick={toggleTheme} className="text-muted-foreground h-8 w-8" aria-label="Toggle theme" title="Toggle theme">
                 {theme === "dark" ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
               </Button>
               <Button variant="ghost" size="icon" id="tour-editor-goal" onClick={() => setShowGoalDialog(true)} className="text-muted-foreground h-8 w-8 hidden sm:inline-flex" title="Set word goal">

@@ -22,3 +22,7 @@ export function decodeEntities(text: string): string {
 export function stripHtml(html: string): string {
   return decodeEntities(html || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
 }
+
+export function escapeHtml(text: string): string {
+  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}

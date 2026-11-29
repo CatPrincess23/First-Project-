@@ -165,7 +165,11 @@ export default function Documents() {
   const { data: stats, isLoading: isLoadingStats } = useGetDocumentStats({ query: { queryKey: getGetDocumentStatsQueryKey() } });
   const { data: usage } = useQuery<{ today: { totalTokens: number; promptTokens: number; completionTokens: number; requests: number }; dailyLimit: number; provider: string; isUsingOwnKey: boolean }>({
     queryKey: ["ai-usage"],
-    queryFn: async () => (await fetch("/api/ai/usage")).json(),
+    queryFn: async () => {
+      const res = await fetch("/api/ai/usage");
+      if (!res.ok) throw new Error(`usage ${res.status}`);
+      return res.json();
+    },
     staleTime: 30000,
   });
   const docs = Array.isArray(documents) ? documents : [];
@@ -221,7 +225,7 @@ export default function Documents() {
       {/* Mobile sidebar */}
       <Sheet>
         <SheetTrigger asChild>
-          <Button variant="ghost" size="icon" className="fixed top-3 left-3 z-40 md:hidden">
+          <Button variant="ghost" size="icon" className="fixed top-3 left-3 z-40 md:hidden bg-background/80 backdrop-blur" aria-label="Open menu">
             <Menu className="w-5 h-5" />
           </Button>
         </SheetTrigger>
@@ -260,7 +264,7 @@ export default function Documents() {
             </nav>
             <div className="p-3 border-t space-y-1 shrink-0">
               <div className="flex items-center gap-1">
-                <Button variant="ghost" size="icon" id="tour-sidebar-theme" onClick={toggleTheme} className="text-muted-foreground h-8 w-8">
+                <Button variant="ghost" size="icon" id="tour-sidebar-theme" onClick={toggleTheme} className="text-muted-foreground h-8 w-8" aria-label="Toggle theme" title="Toggle theme">
                   {theme === "dark" ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
                 </Button>
                 <Button variant="ghost" size="icon" id="tour-sidebar-help" onClick={restartTour} className="h-8 w-8 text-primary" title="Show tour">
@@ -341,7 +345,7 @@ export default function Documents() {
           )}
           <div className={`flex items-center ${sidebarCollapsed ? "flex-col gap-2" : "justify-between"}`}>
             <div className="flex items-center gap-1">
-            <Button variant="ghost" size="icon" id="tour-sidebar-theme" onClick={toggleTheme} className="text-muted-foreground h-8 w-8">
+            <Button variant="ghost" size="icon" id="tour-sidebar-theme" onClick={toggleTheme} className="text-muted-foreground h-8 w-8" aria-label="Toggle theme" title="Toggle theme">
               {theme === "dark" ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </Button>
             <Button variant="ghost" size="icon" id="tour-sidebar-help" onClick={restartTour} className="h-8 w-8 text-primary" title="Show tour">
@@ -351,7 +355,7 @@ export default function Documents() {
               <KeyRound className="w-4 h-4" />
             </Button>
             </div>
-            <Button variant="ghost" size="icon" onClick={() => setSidebarCollapsed(c => !c)} className="text-muted-foreground h-8 w-8">
+            <Button variant="ghost" size="icon" onClick={() => setSidebarCollapsed(c => !c)} className="text-muted-foreground h-8 w-8" aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}>
               <ChevronRight className={`w-4 h-4 transition-transform ${sidebarCollapsed ? "" : "rotate-180"}`} />
             </Button>
           </div>
@@ -361,19 +365,19 @@ export default function Documents() {
       </aside>
 
       {/* Main Content */}
-      <main className="flex-1 min-w-0 overflow-y-auto md:ml-0">
+      <main className="flex-1 min-w-0 overflow-y-auto pt-12 md:pt-0">
         {/* Home View */}
         {activeView === "home" && (
           <div className="p-6 md:p-8 space-y-8">
             {/* Hero */}
-            <div id="tour-home-hero" className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-amber-500 via-amber-600 to-amber-700 p-8 md:p-10 text-white">
+            <div id="tour-home-hero" className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-amber-500 via-amber-600 to-amber-700 p-6 sm:p-8 md:p-10 text-white">
               <div className="relative z-10">
                 <div className="flex items-center gap-4 mb-4">
-                  <div className="w-14 h-14 rounded-xl bg-white/20 backdrop-blur p-0.5 shadow-lg">
+                  <div className="w-12 h-12 sm:w-14 sm:h-14 shrink-0 rounded-xl bg-white/20 backdrop-blur p-0.5 shadow-lg">
                     <img src="/favicon.svg?v=2" alt="Whimsical Writer" className="w-full h-full rounded-[10px]" />
                   </div>
                   <div>
-                    <h1 className="text-3xl font-serif font-bold">Welcome to Whimsical Writer</h1>
+                    <h1 className="text-2xl sm:text-3xl font-serif font-bold">Welcome to Whimsical Writer</h1>
                     <p className="text-amber-100 text-sm mt-1">Your AI-powered creative writing companion</p>
                   </div>
                 </div>
@@ -395,7 +399,7 @@ export default function Documents() {
 
             {/* Stats Overview */}
             {!isLoadingStats && stats && (stats.totalDocuments ?? 0) > 0 && (
-              <div id="tour-home-stats" className="grid grid-cols-3 gap-4">
+              <div id="tour-home-stats" className="grid grid-cols-2 md:grid-cols-3 gap-4">
                 <Card className="shadow-sm border-amber-400/15">
                   <CardHeader className="pb-2 px-4 pt-4">
                     <CardDescription className="text-xs uppercase tracking-wide flex items-center gap-1">
@@ -412,7 +416,7 @@ export default function Documents() {
                     <CardTitle className="text-3xl font-serif mt-1">{(stats.totalWords ?? 0).toLocaleString()}</CardTitle>
                   </CardHeader>
                 </Card>
-                <Card className="shadow-sm border-amber-400/15">
+                <Card className="shadow-sm border-amber-400/15 col-span-2 md:col-span-1">
                   <CardHeader className="pb-2 px-4 pt-4">
                     <CardDescription className="text-xs uppercase tracking-wide flex items-center gap-1">
                       <Zap className="w-3 h-3" /> AI Tokens Today
@@ -420,7 +424,7 @@ export default function Documents() {
                         <span className="text-[10px] font-medium text-emerald-600 dark:text-emerald-400 ml-1">own key</span>
                       )}
                     </CardDescription>
-                    <CardTitle className="text-3xl font-serif mt-1">{(usage?.today.totalTokens ?? 0).toLocaleString()}</CardTitle>
+                    <CardTitle className="text-3xl font-serif mt-1">{(usage?.today?.totalTokens ?? 0).toLocaleString()}</CardTitle>
                     <div className="mt-2">
                       <div className="flex justify-between text-xs text-muted-foreground mb-1">
                         {usage?.isUsingOwnKey ? (
@@ -428,13 +432,13 @@ export default function Documents() {
                         ) : (
                           <>
                             <span>Daily limit: {((usage?.dailyLimit ?? 10000) / 1000).toFixed(0)}K</span>
-                            <span>{Math.min(100, Math.round(((usage?.today.totalTokens ?? 0) / (usage?.dailyLimit ?? 10000)) * 100))}%</span>
+                            <span>{Math.min(100, Math.round(((usage?.today?.totalTokens ?? 0) / (usage?.dailyLimit ?? 10000)) * 100))}%</span>
                           </>
                         )}
                       </div>
                       {!usage?.isUsingOwnKey && (
                       <div className="h-1.5 rounded-full bg-muted overflow-hidden">
-                        <div className="h-full bg-gradient-to-r from-amber-400 to-yellow-400 transition-all" style={{ width: `${Math.min(100, ((usage?.today.totalTokens ?? 0) / (usage?.dailyLimit ?? 10000)) * 100)}%` }} />
+                        <div className="h-full bg-gradient-to-r from-amber-400 to-yellow-400 transition-all" style={{ width: `${Math.min(100, ((usage?.today?.totalTokens ?? 0) / (usage?.dailyLimit ?? 10000)) * 100)}%` }} />
                       </div>
                       )}
                     </div>
@@ -583,9 +587,9 @@ export default function Documents() {
                   )}
                 </CardDescription>
                 <div className="flex items-baseline gap-3">
-                  <CardTitle className="text-3xl font-serif">{(usage?.today.totalTokens ?? 0).toLocaleString()}</CardTitle>
+                  <CardTitle className="text-3xl font-serif">{(usage?.today?.totalTokens ?? 0).toLocaleString()}</CardTitle>
                   <span className="text-xs text-muted-foreground">
-                    {usage?.today.requests ?? 0} requests · {usage?.provider ?? "—"}
+                    {usage?.today?.requests ?? 0} requests · {usage?.provider ?? "—"}
                   </span>
                 </div>
                 <div className="mt-2">
@@ -595,13 +599,13 @@ export default function Documents() {
                     ) : (
                       <>
                         <span>Daily limit: {((usage?.dailyLimit ?? 10000) / 1000).toFixed(0)}K</span>
-                        <span>{Math.min(100, Math.round(((usage?.today.totalTokens ?? 0) / (usage?.dailyLimit ?? 10000)) * 100))}%</span>
+                        <span>{Math.min(100, Math.round(((usage?.today?.totalTokens ?? 0) / (usage?.dailyLimit ?? 10000)) * 100))}%</span>
                       </>
                     )}
                   </div>
                   {!usage?.isUsingOwnKey && (
                   <div className="h-1.5 rounded-full bg-muted overflow-hidden">
-                    <div className="h-full bg-gradient-to-r from-amber-400 to-yellow-400 transition-all" style={{ width: `${Math.min(100, ((usage?.today.totalTokens ?? 0) / (usage?.dailyLimit ?? 10000)) * 100)}%` }} />
+                    <div className="h-full bg-gradient-to-r from-amber-400 to-yellow-400 transition-all" style={{ width: `${Math.min(100, ((usage?.today?.totalTokens ?? 0) / (usage?.dailyLimit ?? 10000)) * 100)}%` }} />
                   </div>
                   )}
                 </div>
@@ -654,7 +658,7 @@ export default function Documents() {
                             )}
                           </CardDescription>
                         </div>
-                        <div className="flex gap-1 shrink-0 -mt-1 -mr-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                        <div className="flex gap-1 shrink-0 -mt-1 -mr-2 md:opacity-0 md:group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
                           <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground hover:text-primary"
                             onClick={(e) => { e.preventDefault(); e.stopPropagation(); setLocation(`/world/${doc.id}`); }} title="World building">
                             <Globe className="w-3.5 h-3.5" />

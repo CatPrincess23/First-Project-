@@ -115652,6 +115652,7 @@ router2.post("/claim-documents", async (req, res) => {
   }
   const result2 = await db.transaction(async (tx) => {
     const docResult = await tx.update(documentsTable).set({ userId: clerkUserId }).where(eq(documentsTable.userId, guestId)).returning({ id: documentsTable.id });
+    await tx.update(chaptersTable).set({ userId: clerkUserId }).where(eq(chaptersTable.userId, guestId));
     await tx.update(documentVersionsTable).set({ userId: clerkUserId }).where(eq(documentVersionsTable.userId, guestId));
     await tx.update(worldEntitiesTable).set({ userId: clerkUserId }).where(eq(worldEntitiesTable.userId, guestId));
     await tx.update(conversations).set({ userId: clerkUserId }).where(eq(conversations.userId, guestId));
@@ -115664,14 +115665,28 @@ var auth_default = router2;
 
 // artifacts/api-server/src/routes/documents.ts
 var import_express3 = __toESM(require_express2(), 1);
-var router3 = (0, import_express3.Router)();
+
+// artifacts/api-server/src/lib/text.ts
+var ENTITY_MAP = {
+  "&nbsp;": " ",
+  "&amp;": "&",
+  "&lt;": "<",
+  "&gt;": ">",
+  "&quot;": '"',
+  "&#39;": "'",
+  "&#x27;": "'",
+  "&#x2F;": "/"
+};
 function decodeEntities(text2) {
-  return text2.replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&#x27;/g, "'").replace(/&#x2F;/g, "/").replace(/&#(\d+);/g, (_4, c) => String.fromCharCode(parseInt(c, 10))).replace(/&#x([0-9a-fA-F]+);/g, (_4, c) => String.fromCharCode(parseInt(c, 16)));
+  return text2.replace(/&(?:nbsp|amp|lt|gt|quot|#39|#x27|#x2F);/g, (m) => ENTITY_MAP[m] ?? m).replace(/&#(\d+);/g, (_4, c) => String.fromCharCode(parseInt(c, 10))).replace(/&#x([0-9a-fA-F]+);/g, (_4, c) => String.fromCharCode(parseInt(c, 16)));
 }
 function countWords(text2) {
-  const stripped = decodeEntities(text2).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+  const stripped = decodeEntities(text2).replace(/<[^<>]*>/g, " ").replace(/\s+/g, " ").trim();
   return stripped ? stripped.split(/\s+/).length : 0;
 }
+
+// artifacts/api-server/src/routes/documents.ts
+var router3 = (0, import_express3.Router)();
 function toIso(value) {
   return value instanceof Date ? value.toISOString() : value;
 }
@@ -126122,7 +126137,9 @@ Return ONLY the corrected text. No explanations, no commentary, no markdown. If 
         },
         { role: "user", content: cappedText }
       ],
-      max_completion_tokens: 2e3
+      // The corrected text is about as long as the input (~4 chars per token),
+      // plus headroom for reasoning models. A fixed 2000 cut long chunks short.
+      max_completion_tokens: Math.min(12e3, Math.ceil(cappedText.length / 3) + 1e3)
     });
     trackTokens(config2.userId, fixCompletion);
     const corrected = fixCompletion.choices[0]?.message?.content?.trim() || cappedText.trim();
@@ -126322,11 +126339,6 @@ Focus on the ${entityType} named <entity_name>${entityName}</entity_name>.` }
       if (data?.b64_json) {
         imgResult = { b64_json: data.b64_json, mime: "image/png" };
         console.log("[image] Success with", imgModel);
-        break;
-      }
-      if (data?.url) {
-        imgResult = { b64_json: data.url, mime: "image/png" };
-        console.log("[image] Success with", imgModel, "(url)");
         break;
       }
     } catch (imgErr) {
@@ -126749,6 +126761,7 @@ function serializeEntity(e) {
   };
 }
 function validateEntityInput(body) {
+  if (!body || typeof body !== "object") return { valid: false, error: "JSON body required" };
   if (!body.type || !["character", "place", "item"].includes(body.type)) return { valid: false, error: "type must be character, place, or item" };
   if (!body.name || typeof body.name !== "string" || !body.name.trim()) return { valid: false, error: "name is required" };
   return { valid: true, data: { type: body.type, name: body.name.trim(), fields: body.fields || {}, imageUrl: body.imageUrl ?? null } };
@@ -126777,6 +126790,11 @@ router5.post("/", async (req, res) => {
     return;
   }
   const userId = getUserId(req);
+  const [doc] = await db.select({ id: documentsTable.id }).from(documentsTable).where(and(eq(documentsTable.id, documentId), eq(documentsTable.userId, userId)));
+  if (!doc) {
+    res.status(404).json({ error: "Document not found" });
+    return;
+  }
   const [entity] = await db.insert(worldEntitiesTable).values({ documentId, userId, ...parsed.data }).returning();
   res.status(201).json(serializeEntity(entity));
 });
@@ -126785,6 +126803,10 @@ router5.patch("/:entityId", async (req, res) => {
   const entityId = Number(req.params.entityId);
   if (isNaN(documentId) || isNaN(entityId)) {
     res.status(400).json({ error: "Invalid ID" });
+    return;
+  }
+  if (!req.body || typeof req.body !== "object") {
+    res.status(400).json({ error: "JSON body required" });
     return;
   }
   const userId = getUserId(req);
@@ -130863,13 +130885,6 @@ var import_express9 = __toESM(require_express2(), 1);
 var router9 = (0, import_express9.Router)();
 var MAX_CHAPTER_CONTENT_CHARS = 1e6;
 var MAX_CHAPTER_TITLE_CHARS = 250;
-function decodeEntities2(text2) {
-  return text2.replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&#x27;/g, "'").replace(/&#x2F;/g, "/").replace(/&#(\d+);/g, (_4, c) => String.fromCharCode(parseInt(c, 10))).replace(/&#x([0-9a-fA-F]+);/g, (_4, c) => String.fromCharCode(parseInt(c, 16)));
-}
-function countWords2(text2) {
-  const stripped = decodeEntities2(text2).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
-  return stripped ? stripped.split(/\s+/).length : 0;
-}
 function toIso2(value) {
   return value instanceof Date ? value.toISOString() : value;
 }
@@ -130937,7 +130952,7 @@ router9.post("/documents/:documentId/chapters", async (req, res) => {
     title,
     content,
     position: nextPos,
-    wordCount: countWords2(content)
+    wordCount: countWords(content)
   }).returning();
   res.status(201).json(serializeChapter(chapter));
 });
@@ -130994,7 +131009,7 @@ router9.patch("/chapters/:id", async (req, res) => {
   if (typeof body.title === "string" && body.title.trim()) updates.title = body.title;
   if (typeof body.content === "string") {
     updates.content = body.content;
-    updates.wordCount = countWords2(body.content);
+    updates.wordCount = countWords(body.content);
   }
   if (typeof body.position === "number" && isNonNegInt(body.position)) updates.position = body.position;
   const [updated] = await db.update(chaptersTable).set(updates).where(and(eq(chaptersTable.id, id), eq(chaptersTable.userId, userId))).returning();

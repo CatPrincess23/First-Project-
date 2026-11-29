@@ -28,6 +28,22 @@ export function getCurrentGuestId(): string | null {
   return localStorage.getItem(GUEST_ID_KEY);
 }
 
+// Pages load data on mount without waiting for Clerk. Requests sent before
+// Clerk finished loading went out without the sign-in token, so a signed-in
+// user was treated as a guest and saw an empty dashboard. Wait briefly.
+// If Clerk never loads (blocked script), stop waiting after the first timeout.
+let clerkWaitGaveUp = false;
+async function waitForClerk(): Promise<any> {
+  if (!import.meta.env.VITE_CLERK_PUBLISHABLE_KEY || clerkWaitGaveUp) return (window as any).Clerk ?? null;
+  for (let i = 0; i < 50; i++) {
+    const clerk = (window as any).Clerk;
+    if (clerk?.loaded) return clerk;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  clerkWaitGaveUp = true;
+  return (window as any).Clerk ?? null;
+}
+
 export function setupGuestId() {
   const originalFetch = window.fetch;
 
@@ -58,7 +74,7 @@ export function setupGuestId() {
     req.headers.set("x-guest-id", getGuestId());
 
     try {
-      const clerk = (window as any).Clerk;
+      const clerk = await waitForClerk();
       if (clerk?.session) {
         const token = await clerk.session.getToken();
         if (token) req.headers.set("Authorization", `Bearer ${token}`);

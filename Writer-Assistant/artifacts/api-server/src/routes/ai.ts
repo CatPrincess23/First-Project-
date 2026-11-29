@@ -650,7 +650,9 @@ Return ONLY the corrected text. No explanations, no commentary, no markdown. If 
         },
         { role: "user", content: cappedText },
       ],
-      max_completion_tokens: 2000,
+      // The corrected text is about as long as the input (~4 chars per token),
+      // plus headroom for reasoning models. A fixed 2000 cut long chunks short.
+      max_completion_tokens: Math.min(12000, Math.ceil(cappedText.length / 3) + 1000),
     });
     trackTokens(config.userId, fixCompletion);
     const corrected = fixCompletion.choices[0]?.message?.content?.trim() || cappedText.trim();
@@ -851,11 +853,6 @@ Return a single detailed image generation prompt (2-3 sentences) describing this
       if (data?.b64_json) {
         imgResult = { b64_json: data.b64_json, mime: "image/png" };
         console.log("[image] Success with", imgModel);
-        break;
-      }
-      if (data?.url) {
-        imgResult = { b64_json: data.url, mime: "image/png" };
-        console.log("[image] Success with", imgModel, "(url)");
         break;
       }
     } catch (imgErr: any) {
