@@ -468,6 +468,7 @@ export default function Editor({ params }: { params: { id: string } }) {
   const [chatMessages, setChatMessages] = useState<{ role: "user" | "assistant", content: string }[]>([]);
   const [chatInput, setChatInput] = useState("");
   const [isChatLoading, setIsChatLoading] = useState(false);
+  const [chatContextOpen, setChatContextOpen] = useState(false);
   const [chatChunkIndex, setChatChunkIndex] = useState(0);
   // What the chat AI reads: "chapter" = only the active chapter's canvas, or
   // "book" = the whole manuscript (in 16K-char chunks the user picks between).
@@ -1491,31 +1492,37 @@ export default function Editor({ params }: { params: { id: string } }) {
       <TabsContent value="image" className="p-4 m-0 h-full overflow-y-auto">
         <PromptGeneratorPanel documentId={documentId} getContent={getContentForPrompt} stripHtml={stripHtml} />
       </TabsContent>
-      <TabsContent value="chat" className="p-4 m-0 space-y-4 flex flex-col h-full">
-        <div>
-          <h3 className="font-medium text-sm mb-1">AI Chat</h3>
-          <p className="text-xs text-muted-foreground mb-3">Ask questions about your writing, get feedback, or brainstorm ideas.</p>
-          <div className="grid grid-cols-2 gap-1 mb-2">
-            <Button variant={chatScanMode === "chapter" ? "default" : "outline"} size="sm" className="h-7 text-xs" onClick={() => { setChatScanMode("chapter"); setChatChunkIndex(0); }} title="The AI reads only the chapter on the canvas">Current chapter</Button>
-            <Button variant={chatScanMode === "book" ? "default" : "outline"} size="sm" className="h-7 text-xs" onClick={() => { setChatScanMode("book"); setChatChunkIndex(0); }} title="The AI reads the entire manuscript in chunks you can pick">Whole book</Button>
+      <TabsContent value="chat" className="p-4 m-0 space-y-3 flex flex-col h-full min-h-0 overflow-hidden">
+        <div className="shrink-0">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="font-medium text-sm">AI Chat</h3>
+            <Button variant="ghost" size="sm" className="h-7 px-2 text-xs gap-1" aria-expanded={chatContextOpen} aria-controls="chat-context-controls" onClick={() => setChatContextOpen((open) => !open)}>
+              {chatContextOpen ? "Hide context" : "Change context"}
+              {chatContextOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+            </Button>
           </div>
-          <p className="text-[11px] text-muted-foreground/80 leading-snug mb-2">Press “Current chapter” or “Whole book” so the AI scans your document before you chat — the scanned text is sent with every message.</p>
-          {chatScanMode === "book" ? (
-            <>
-              {hasContent && <Badge variant="secondary" className="text-[10px] mb-2 gap-1"><BookOpen className="w-2.5 h-2.5" /> Manuscript synced ({bookWords.toLocaleString()} words)</Badge>}
-              {docTruncated && (
-                <ChunkSelector label={`Manuscript too long (~${(bookText.length / 1000).toFixed(0)}K chars) — pick which section the AI reads:`} chunkIndex={safeChunkIndex} totalChunks={chatChunks} chunkSize={DOC_CONTEXT_CAP} docLength={bookText.length} plainText={bookText} onChange={setChatChunkIndex} />
-              )}
-            </>
-          ) : (
-            <>
-              <ChapterPicker chapters={chapters} activeId={activeChapterId} onChange={stableSwitchChapter} />
-              {hasContent && <Badge variant="secondary" className="text-[10px] mb-2 gap-1"><BookOpen className="w-2.5 h-2.5" /> Chapter {activeChapterIndex >= 0 ? activeChapterIndex + 1 : 0} synced ({wordCount.toLocaleString()} words)</Badge>}
-              {chapterTruncated && (
-                <ChunkSelector label={`This chapter is long (~${(plainText.length / 1000).toFixed(0)}K chars) — pick which section the AI reads:`} chunkIndex={safeChapterChunkIndex} totalChunks={chapterChatChunks} chunkSize={DOC_CONTEXT_CAP} docLength={plainText.length} plainText={plainText} onChange={setChatChunkIndex} />
-              )}
-            </>
-          )}
+          <p className="text-[11px] text-muted-foreground truncate" title={chatScanMode === "book" ? `Whole book${docTruncated ? ` · Section ${safeChunkIndex + 1} of ${chatChunks}` : ""}` : `Current chapter${chapterTruncated ? ` · Section ${safeChapterChunkIndex + 1} of ${chapterChatChunks}` : ""}`}>
+            Reading: {chatScanMode === "book" ? `Whole book${docTruncated ? ` · Section ${safeChunkIndex + 1} of ${chatChunks}` : ""}` : `Current chapter${chapterTruncated ? ` · Section ${safeChapterChunkIndex + 1} of ${chapterChatChunks}` : ""}`}
+          </p>
+          {chatContextOpen && <div id="chat-context-controls" className="pt-2">
+            <div className="grid grid-cols-2 gap-1 mb-2">
+              <Button variant={chatScanMode === "chapter" ? "default" : "outline"} size="sm" className="h-7 text-xs" onClick={() => { setChatScanMode("chapter"); setChatChunkIndex(0); }} title="The AI reads only the chapter on the canvas">Current chapter</Button>
+              <Button variant={chatScanMode === "book" ? "default" : "outline"} size="sm" className="h-7 text-xs" onClick={() => { setChatScanMode("book"); setChatChunkIndex(0); }} title="The AI reads the entire manuscript in chunks you can pick">Whole book</Button>
+            </div>
+            <p className="text-[11px] text-muted-foreground/80 leading-snug mb-2">The selected text is sent with every message.</p>
+            {chatScanMode === "book" ? (
+              <>
+                {hasContent && <Badge variant="secondary" className="text-[10px] mb-2 gap-1"><BookOpen className="w-2.5 h-2.5" /> Manuscript synced ({bookWords.toLocaleString()} words)</Badge>}
+                {docTruncated && <ChunkSelector label={`Manuscript too long (~${(bookText.length / 1000).toFixed(0)}K chars) — pick which section the AI reads:`} chunkIndex={safeChunkIndex} totalChunks={chatChunks} chunkSize={DOC_CONTEXT_CAP} docLength={bookText.length} plainText={bookText} onChange={setChatChunkIndex} />}
+              </>
+            ) : (
+              <>
+                <ChapterPicker chapters={chapters} activeId={activeChapterId} onChange={stableSwitchChapter} />
+                {hasContent && <Badge variant="secondary" className="text-[10px] mb-2 gap-1"><BookOpen className="w-2.5 h-2.5" /> Chapter {activeChapterIndex >= 0 ? activeChapterIndex + 1 : 0} synced ({wordCount.toLocaleString()} words)</Badge>}
+                {chapterTruncated && <ChunkSelector label={`This chapter is long (~${(plainText.length / 1000).toFixed(0)}K chars) — pick which section the AI reads:`} chunkIndex={safeChapterChunkIndex} totalChunks={chapterChatChunks} chunkSize={DOC_CONTEXT_CAP} docLength={plainText.length} plainText={plainText} onChange={setChatChunkIndex} />}
+              </>
+            )}
+          </div>}
         </div>
         <div className="flex items-center gap-2 shrink-0">
           <select value={activeConversationId ?? ""} onChange={(e) => { const id = e.target.value ? Number(e.target.value) : null; setActiveConversationId(id); if (id) loadConversationMessages(id); else setChatMessages([]); }} className="flex-1 text-xs bg-background border rounded-md px-2 py-1.5 outline-none focus:ring-1 focus:ring-primary">
@@ -1584,7 +1591,7 @@ export default function Editor({ params }: { params: { id: string } }) {
   grammarChunks, safeGrammarChunkIndex, docCharCount, plainText, grammarSnippets, hasContent,
   suggestion, isSuggesting, suggestType, suggestChunks, safeSuggestChunkIndex,
   isRunningAiTool, aiToolType, aiToolResult,
-  chatMessages, chatInput, isChatLoading, activeConversationId, isLoadingConversations, conversations,
+  chatMessages, chatInput, isChatLoading, chatContextOpen, activeConversationId, isLoadingConversations, conversations,
   chatChunks, safeChunkIndex, docTruncated, wordCount, bookText, bookWords,
   chatScanMode, chapterChatChunks, safeChapterChunkIndex, chapterTruncated,
   versions, createVersion.isPending,
@@ -1730,23 +1737,33 @@ export default function Editor({ params }: { params: { id: string } }) {
       <TabsContent value="image" className="p-4 m-0 h-full overflow-y-auto">
         <PromptGeneratorPanel documentId={documentId} getContent={getContentForPrompt} stripHtml={stripHtml} />
       </TabsContent>
-      <TabsContent value="chat" className="p-4 m-0 space-y-4 flex flex-col h-full">
-        <div>
-          <h3 className="font-medium text-sm mb-1">AI Chat</h3>
-          <p className="text-xs text-muted-foreground mb-3">Chat about your writing.</p>
-          <div className="grid grid-cols-2 gap-1 mb-2">
-            <Button variant={chatScanMode === "chapter" ? "default" : "outline"} size="sm" className="h-7 text-xs" onClick={() => { setChatScanMode("chapter"); setChatChunkIndex(0); }}>Current chapter</Button>
-            <Button variant={chatScanMode === "book" ? "default" : "outline"} size="sm" className="h-7 text-xs" onClick={() => { setChatScanMode("book"); setChatChunkIndex(0); }}>Whole book</Button>
+      <TabsContent value="chat" className="p-4 m-0 space-y-3 flex flex-col h-full min-h-0 overflow-hidden">
+        <div className="shrink-0">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="font-medium text-sm">AI Chat</h3>
+            <Button variant="ghost" size="sm" className="h-7 px-2 text-xs gap-1" aria-expanded={chatContextOpen} aria-controls="chat-context-controls-mobile" onClick={() => setChatContextOpen((open) => !open)}>
+              {chatContextOpen ? "Hide context" : "Change context"}
+              {chatContextOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+            </Button>
           </div>
-          <p className="text-[11px] text-muted-foreground/80 leading-snug mb-2">Press “Current chapter” or “Whole book” so the AI scans your document before you chat — the scanned text is sent with every message.</p>
-          {chatScanMode === "book" ? (
-            docTruncated ? <ChunkSelector label="Manuscript too long — pick which section to share:" chunkIndex={safeChunkIndex} totalChunks={chatChunks} chunkSize={DOC_CONTEXT_CAP} docLength={bookText.length} plainText={bookText} onChange={setChatChunkIndex} /> : null
-          ) : (
-            <>
-              <ChapterPicker chapters={chapters} activeId={activeChapterId} onChange={stableSwitchChapter} />
-              {chapterTruncated && <ChunkSelector label="This chapter is long — pick which section to share:" chunkIndex={safeChapterChunkIndex} totalChunks={chapterChatChunks} chunkSize={DOC_CONTEXT_CAP} docLength={plainText.length} plainText={plainText} onChange={setChatChunkIndex} />}
-            </>
-          )}
+          <p className="text-[11px] text-muted-foreground truncate" title={chatScanMode === "book" ? `Whole book${docTruncated ? ` · Section ${safeChunkIndex + 1} of ${chatChunks}` : ""}` : `Current chapter${chapterTruncated ? ` · Section ${safeChapterChunkIndex + 1} of ${chapterChatChunks}` : ""}`}>
+            Reading: {chatScanMode === "book" ? `Whole book${docTruncated ? ` · Section ${safeChunkIndex + 1} of ${chatChunks}` : ""}` : `Current chapter${chapterTruncated ? ` · Section ${safeChapterChunkIndex + 1} of ${chapterChatChunks}` : ""}`}
+          </p>
+          {chatContextOpen && <div id="chat-context-controls-mobile" className="pt-2">
+            <div className="grid grid-cols-2 gap-1 mb-2">
+              <Button variant={chatScanMode === "chapter" ? "default" : "outline"} size="sm" className="h-7 text-xs" onClick={() => { setChatScanMode("chapter"); setChatChunkIndex(0); }}>Current chapter</Button>
+              <Button variant={chatScanMode === "book" ? "default" : "outline"} size="sm" className="h-7 text-xs" onClick={() => { setChatScanMode("book"); setChatChunkIndex(0); }}>Whole book</Button>
+            </div>
+            <p className="text-[11px] text-muted-foreground/80 leading-snug mb-2">The selected text is sent with every message.</p>
+            {chatScanMode === "book" ? (
+              docTruncated ? <ChunkSelector label="Manuscript too long — pick which section to share:" chunkIndex={safeChunkIndex} totalChunks={chatChunks} chunkSize={DOC_CONTEXT_CAP} docLength={bookText.length} plainText={bookText} onChange={setChatChunkIndex} /> : null
+            ) : (
+              <>
+                <ChapterPicker chapters={chapters} activeId={activeChapterId} onChange={stableSwitchChapter} />
+                {chapterTruncated && <ChunkSelector label="This chapter is long — pick which section to share:" chunkIndex={safeChapterChunkIndex} totalChunks={chapterChatChunks} chunkSize={DOC_CONTEXT_CAP} docLength={plainText.length} plainText={plainText} onChange={setChatChunkIndex} />}
+              </>
+            )}
+          </div>}
         </div>
         <div className="flex-1 space-y-3 overflow-y-auto min-h-0" style={{ contain: "layout paint style" }}>
           {chatMessages.length === 0 && <p className="text-xs text-muted-foreground text-center py-8">Start a conversation.</p>}
@@ -1782,7 +1799,7 @@ export default function Editor({ params }: { params: { id: string } }) {
   grammarChunks, safeGrammarChunkIndex, docCharCount, plainText, hasContent,
   suggestion, isSuggesting, suggestType, suggestChunks, safeSuggestChunkIndex,
   isRunningAiTool, aiToolType, aiToolResult,
-  chatMessages, chatInput, isChatLoading,
+  chatMessages, chatInput, isChatLoading, chatContextOpen,
   chatChunks, safeChunkIndex, docTruncated, wordCount, bookText, bookWords,
   chatScanMode, chapterChatChunks, safeChapterChunkIndex, chapterTruncated,
   chapters, activeChapterId, editingChapterId, editingTitle, createChapter.isPending,
