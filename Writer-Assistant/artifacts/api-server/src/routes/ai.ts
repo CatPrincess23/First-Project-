@@ -1259,7 +1259,7 @@ router.post("/chat", async (req, res, next) => {
   // inject system instructions; document context arrives only via the
   // dedicated, validated `documentContext` field (with a data-only fallback
   // that treats any client-supplied system message purely as document text).
-  const BASE_PROMPT = "You are a helpful writing assistant. Help users with their writing — give feedback, answer questions, suggest improvements, and discuss their story. Be friendly and constructive. Keep replies concise and focused by default: usually 2–4 sentences or up to 3 short bullets. Avoid repeating the question, long explanations, and unsolicited broad critiques. Expand only when the user asks for more detail. For general feedback, give at most one key strength and one actionable improvement unless they request a full review.";
+  const BASE_PROMPT = "You are a helpful writing assistant. Help users with their writing — give feedback, answer questions, suggest improvements, and discuss their story. Be friendly, constructive, and specific. Match the length to the question: answer simple questions directly in a few sentences, and give writing feedback enough detail to explain why something works or how to improve it. Usually use one focused paragraph or 3–5 concise bullets, with a concrete example or actionable suggestion when useful; aim for a clear, moderately detailed reply rather than a terse answer or a long essay. Avoid filler, repeating the question, and unsolicited broad critiques. For general feedback, mention 1–2 strengths and 1–2 actionable improvements; give a fuller review when requested.";
   const DOC_CONTEXT_CAP = 16000;
 
   // Primary: validated dedicated field. Invalid/oversized values are ignored
@@ -1322,7 +1322,7 @@ router.post("/chat", async (req, res, next) => {
       ...(encodedDocumentContext ? [{ role: "user" as const, content: `Document context (JSON string): ${encodedDocumentContext}` }] : []),
       ...conversationMessages.map(m => ({ role: m.role as "user" | "assistant", content: m.content })),
     ],
-    max_completion_tokens: 500,
+    max_completion_tokens: 800,
   });
   trackTokens(userId, completion);
   const reply = completion.choices[0]?.message?.content?.trim() || "";
