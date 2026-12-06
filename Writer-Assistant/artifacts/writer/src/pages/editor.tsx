@@ -1421,12 +1421,12 @@ export default function Editor({ params }: { params: { id: string } }) {
                             className="text-muted-foreground line-through bg-background/70 p-1.5 rounded border border-dashed cursor-pointer hover:bg-muted/50 transition-colors"
                             onClick={(e) => { e.stopPropagation(); scrollToError(err.offset, err.length); }}
                           >{errSnippet}</div>
-                          {err.suggestion && (
+                          {err.suggestion !== undefined && (
                             <div
                               className="bg-green-50 dark:bg-green-950/30 p-1.5 rounded border border-green-200 dark:border-green-800 cursor-pointer hover:bg-green-100 dark:hover:bg-green-950/50 transition-colors"
                               onClick={(e) => { e.stopPropagation(); stableHandleApplySingleError(i); }}
                             >
-                              <span className="font-medium text-green-700 dark:text-green-400">{err.suggestion}</span>
+                              <span className="font-medium text-green-700 dark:text-green-400">{err.suggestion || "Remove this text"}</span>
                             </div>
                           )}
                         </div>

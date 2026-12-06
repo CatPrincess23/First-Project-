@@ -126048,6 +126048,7 @@ function wordDiff(original, corrected) {
       k++;
       continue;
     }
+    const operationStart = k;
     const origWords = [];
     const corrWords = [];
     let blockStart = original.length;
@@ -126064,8 +126065,25 @@ function wordDiff(original, corrected) {
       }
       k++;
     }
+    if (origWords.length === 0 && corrWords.length > 0) {
+      const nextMatch = ops[k];
+      const previousMatch = ops[operationStart - 1];
+      if (nextMatch?.op === "match") {
+        const w = oWords[nextMatch.oi];
+        blockStart = Math.min(blockStart, w.offset);
+        blockEnd = Math.max(blockEnd, w.offset + w.text.length);
+        origWords.push(w.text);
+        corrWords.push(cWords[nextMatch.ci]);
+        k++;
+      } else if (previousMatch?.op === "match") {
+        const w = oWords[previousMatch.oi];
+        blockStart = Math.min(blockStart, w.offset);
+        blockEnd = Math.max(blockEnd, w.offset + w.text.length);
+        origWords.unshift(w.text);
+        corrWords.unshift(cWords[previousMatch.ci]);
+      }
+    }
     if (origWords.length === 0) continue;
-    if (corrWords.length === 0 || corrWords.length < origWords.length) continue;
     const errSpan = original.slice(blockStart, blockEnd);
     const corrStr = corrWords.join(" ");
     const origStr = origWords.join(" ");
@@ -126091,47 +126109,22 @@ router4.post("/grammar", async (req, res, next) => {
     const { text: text2 } = parse4.data;
     const GRAMMAR_CAP = 2e4;
     const cappedText = text2.length > GRAMMAR_CAP ? text2.slice(0, GRAMMAR_CAP) : text2;
-    const scanCompletion = await config2.client.chat.completions.create({
-      model: config2.model,
-      temperature: 0,
-      messages: [
-        {
-          role: "system",
-          content: `You are a proofreader. Scan for errors in spelling, grammar, punctuation, capitalization, and style. Reply with ONLY "YES" if there are errors or improvements to make, or "NO" if the text is fine as-is. Do not provide any other response.`
-        },
-        { role: "user", content: cappedText }
-      ],
-      max_completion_tokens: 5
-    });
-    trackTokens(config2.userId, scanCompletion);
-    const scanResult = (scanCompletion.choices[0]?.message?.content || "").trim().toUpperCase();
-    if (scanResult === "NO") {
-      res.json({ errors: [], correctedText: text2 });
-      return;
-    }
     const fixCompletion = await config2.client.chat.completions.create({
       model: config2.model,
       temperature: 0.1,
       messages: [
         {
           role: "system",
-          content: `You are a proofreader and style editor. Fix errors and improve readability, but NEVER remove or shorten text.
+          content: `You are a careful proofreader. Review every sentence for spelling, grammar, punctuation, capitalization, and clear usage errors. Make the smallest changes needed to fix actual errors. Preserve the writer's meaning, voice, and all correct text; do not rewrite for personal preference or add stylistic flourishes.
 
 Fix these types:
 1. **Spelling**: Typos, misspelled words, incorrect homophones (their/there/they're, your/you're, its/it's, to/too/two, etc.)
 2. **Grammar**: Subject-verb agreement, verb tense consistency, pronoun agreement, article usage (a/an/the), pluralization
 3. **Punctuation**: Missing or incorrect commas, periods, apostrophes, quotation marks, semicolons, colons, dashes
 4. **Capitalization**: Sentence starts, proper nouns, titles
-5. **Style**: Improve word choice and flow to make the text read better, WITHOUT removing or shortening anything.
+5. **Usage**: Correct awkward or incorrect wording only when it is clearly an error; leave valid stylistic choices alone.
 
-CRITICAL \u2014 NEVER DO THESE:
-- Never delete, remove, or cut any words, phrases, or sentences \u2014 even a single word.
-- Never replace a phrase with a shorter one or fewer words.
-- Never shorten or condense anything.
-- Every correction must keep the same number of words or add words \u2014 never remove them.
-- Style improvements must preserve the original meaning and length.
-
-If a word or phrase has no error, leave it exactly as-is. When in doubt, leave it unchanged.
+Correcting an error may require adding, changing, or removing a word. Do so when needed, while keeping the intended meaning. If there are no errors, return the text exactly as provided. When unsure whether wording is an error or a style choice, leave it unchanged.
 
 Return ONLY the corrected text. No explanations, no commentary, no markdown. If no errors, return the text exactly as provided.`
         },
