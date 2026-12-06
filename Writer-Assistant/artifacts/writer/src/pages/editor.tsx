@@ -65,6 +65,10 @@ function boundarySnippet(text: string, cutPos: number, radius = 35): string {
 // reference identical when there is nothing to show, so the sidebar memo stays
 // stable during typing.
 const EMPTY_SNIPPETS: readonly string[] = [];
+const SIDEBAR_WIDTH_MIN = 280;
+const SIDEBAR_WIDTH_DEFAULT = 320;
+const SIDEBAR_WIDTH_MAX = 560;
+const SIDEBAR_WIDTH_STORAGE_KEY = "wa-editor-ai-sidebar-width";
 
 function chunkSnippet(text: string, chunkIndex: number, chunkSize: number): { first: string; last: string; start: number; end: number } {
   const rawStart = chunkIndex * chunkSize;
@@ -291,7 +295,25 @@ export default function Editor({ params }: { params: { id: string } }) {
 
   // Sidebar collapse
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [sidebarWidth, setSidebarWidth] = useState(() => {
+    try {
+      const saved = Number(window.localStorage.getItem(SIDEBAR_WIDTH_STORAGE_KEY));
+      return Number.isFinite(saved) && saved >= SIDEBAR_WIDTH_MIN
+        ? Math.min(SIDEBAR_WIDTH_MAX, saved)
+        : SIDEBAR_WIDTH_DEFAULT;
+    } catch {
+      return SIDEBAR_WIDTH_DEFAULT;
+    }
+  });
+  const sidebarResizeStart = useRef<{ pointerId: number; clientX: number; width: number } | null>(null);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(SIDEBAR_WIDTH_STORAGE_KEY, String(sidebarWidth));
+    } catch {
+      // Resizing still works for this session when browser storage is unavailable.
+    }
+  }, [sidebarWidth]);
 
   // Read-only distraction-free mode
   const [readMode, setReadMode] = useState(false);
@@ -863,7 +885,7 @@ export default function Editor({ params }: { params: { id: string } }) {
       ? `The user is on chapter ${activeChapterIndex + 1} of ${chapters.length}${activeChapterTitle ? `, titled "${activeChapterTitle}"` : ""} (~${totalWords} words).`
       : `The user's manuscript titled "${title}" (~${totalWords} words total${chapters.length > 1 ? ` across ${chapters.length} chapters` : ""}).`;
     const contextMsg = chunkText
-      ? { role: "system" as const, content: `${chapterLabel} Here is the content to review — READ IT ALL:\n\n${chunkText}\n\n---\nYou have the section above.${partLabel} Give specific feedback based on the actual text: point out strengths, weaknesses, style, pacing, character development, plot structure. Quote examples. Offer concrete improvements. Be proactive — mention things the user didn't ask for if you notice something important.` }
+      ? { role: "system" as const, content: `${chapterLabel} Here is the content to review — READ IT ALL:\n\n${chunkText}\n\n---\nYou have the section above.${partLabel} Use this text as reference for answering the user's question. Keep your reply brief and focused: give at most two useful points unless the user asks for a full review. Avoid unrelated or unsolicited observations.` }
       : null;
 
     const messagesPayload = contextMsg ? [contextMsg, userMsg] : [userMsg];
@@ -1240,7 +1262,52 @@ export default function Editor({ params }: { params: { id: string } }) {
     {sidebarOpen ? <ChevronRight className="w-3 h-3" /> : <ChevronLeft className="w-3 h-3" />}
   </button>
   {sidebarOpen && (
-  <div id="tour-editor-sidebar" className="w-80 border-l bg-card flex flex-col" style={{ contain: "layout paint style" }}>
+  <>
+  <div
+    role="separator"
+    aria-label="Resize AI sidebar"
+    aria-orientation="vertical"
+    aria-valuemin={SIDEBAR_WIDTH_MIN}
+    aria-valuemax={SIDEBAR_WIDTH_MAX}
+    aria-valuenow={sidebarWidth}
+    tabIndex={0}
+    className="group flex w-2 shrink-0 touch-none cursor-col-resize items-center justify-center border-l bg-card hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary"
+    title="Drag to resize AI sidebar; use arrow keys, or double-click to reset"
+    onPointerDown={(event) => {
+      if (event.button !== 0) return;
+      event.currentTarget.setPointerCapture(event.pointerId);
+      sidebarResizeStart.current = { pointerId: event.pointerId, clientX: event.clientX, width: sidebarWidth };
+    }}
+    onPointerMove={(event) => {
+      const start = sidebarResizeStart.current;
+      if (!start || start.pointerId !== event.pointerId) return;
+      const width = start.width + start.clientX - event.clientX;
+      setSidebarWidth(Math.max(SIDEBAR_WIDTH_MIN, Math.min(SIDEBAR_WIDTH_MAX, width)));
+    }}
+    onPointerUp={(event) => {
+      if (sidebarResizeStart.current?.pointerId === event.pointerId) sidebarResizeStart.current = null;
+    }}
+    onPointerCancel={() => { sidebarResizeStart.current = null; }}
+    onDoubleClick={() => setSidebarWidth(SIDEBAR_WIDTH_DEFAULT)}
+    onKeyDown={(event) => {
+      if (event.key === "ArrowLeft") {
+        event.preventDefault();
+        setSidebarWidth((width) => Math.min(SIDEBAR_WIDTH_MAX, width + 16));
+      } else if (event.key === "ArrowRight") {
+        event.preventDefault();
+        setSidebarWidth((width) => Math.max(SIDEBAR_WIDTH_MIN, width - 16));
+      } else if (event.key === "Home") {
+        event.preventDefault();
+        setSidebarWidth(SIDEBAR_WIDTH_MIN);
+      } else if (event.key === "End") {
+        event.preventDefault();
+        setSidebarWidth(SIDEBAR_WIDTH_MAX);
+      }
+    }}
+  >
+    <span className="h-10 w-px bg-border transition-colors group-hover:bg-primary/60" />
+  </div>
+  <div id="tour-editor-sidebar" className="flex shrink-0 flex-col bg-card" style={{ width: sidebarWidth, contain: "layout paint style" }}>
   <Tabs value={activeTab} onValueChange={(v: any) => setActiveTab(v)} className="flex flex-col h-full">
     <div className="px-3 py-2.5 border-b shrink-0">
       <TabsList className="grid w-full grid-cols-7 h-8">
@@ -1509,10 +1576,11 @@ export default function Editor({ params }: { params: { id: string } }) {
     </div>
   </Tabs>
 </div>
+  </>
   )}
 </div>
 ), [
-  sidebarOpen, activeTab, isCheckingGrammar, grammarErrors, correctedText,
+  sidebarOpen, sidebarWidth, activeTab, isCheckingGrammar, grammarErrors, correctedText,
   grammarChunks, safeGrammarChunkIndex, docCharCount, plainText, grammarSnippets, hasContent,
   suggestion, isSuggesting, suggestType, suggestChunks, safeSuggestChunkIndex,
   isRunningAiTool, aiToolType, aiToolResult,
