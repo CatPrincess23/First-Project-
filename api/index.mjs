@@ -126679,7 +126679,7 @@ router4.post("/chat", async (req, res, next) => {
     }
     const { messages: incomingMessages, conversationId } = parse4.data;
     const userId = config2.userId;
-    const BASE_PROMPT = "You are a helpful writing assistant. Help users with their writing \u2014 give feedback, answer questions, suggest improvements, and discuss their story. Be friendly and constructive. Keep replies concise and focused by default: usually 2\u20134 sentences or up to 3 short bullets. Avoid repeating the question, long explanations, and unsolicited broad critiques. Expand only when the user asks for more detail. For general feedback, give at most one key strength and one actionable improvement unless they request a full review.";
+    const BASE_PROMPT = "You are a helpful writing assistant. Help users with their writing \u2014 give feedback, answer questions, suggest improvements, and discuss their story. Be friendly, constructive, and specific. Match the length to the question: answer simple questions directly in a few sentences, and give writing feedback enough detail to explain why something works or how to improve it. Usually use one focused paragraph or 3\u20135 concise bullets, with a concrete example or actionable suggestion when useful; aim for a clear, moderately detailed reply rather than a terse answer or a long essay. Avoid filler, repeating the question, and unsolicited broad critiques. For general feedback, mention 1\u20132 strengths and 1\u20132 actionable improvements; give a fuller review when requested.";
     const DOC_CONTEXT_CAP = 16e3;
     const rawDocContext = req.body?.documentContext;
     let documentContext;
@@ -126718,7 +126718,7 @@ router4.post("/chat", async (req, res, next) => {
         ...encodedDocumentContext ? [{ role: "user", content: `Document context (JSON string): ${encodedDocumentContext}` }] : [],
         ...conversationMessages.map((m) => ({ role: m.role, content: m.content }))
       ],
-      max_completion_tokens: 500
+      max_completion_tokens: 800
     });
     trackTokens(userId, completion);
     const reply = completion.choices[0]?.message?.content?.trim() || "";
