@@ -251,8 +251,8 @@ export default function Editor({ params }: { params: { id: string } }) {
   });
 
   // Chapters — the document is split into ordered chapters; the editor edits
-  // one chapter at a time (the active chapter). AI features therefore operate
-  // per-chapter rather than over the whole document.
+  // one chapter at a time (the active chapter). AI tools choose their scope
+  // explicitly: some use the active chapter, while manuscript tools join all.
   const chaptersQuery = useListChapters(documentId);
   const createChapter = useCreateChapter(documentId);
   const updateChapter = useUpdateChapter();
@@ -414,6 +414,16 @@ export default function Editor({ params }: { params: { id: string } }) {
 
   const stripHtml = useCallback((html: string) => buildPlainTextWithMap(html).text, [buildPlainTextWithMap]);
 
+  const getFullManuscriptText = useCallback((activeContent: string) => {
+    const orderedChapters = chaptersRef.current;
+    if (orderedChapters.length === 0) return stripHtml(activeContent).trim();
+    return orderedChapters.map((chapter, index) => {
+      const chapterHtml = chapter.id === activeChapterIdRef.current ? activeContent : chapter.content;
+      const chapterText = stripHtml(chapterHtml).trim();
+      return chapterText ? `Chapter ${index + 1}: ${chapter.title || "Untitled Chapter"}\n${chapterText}` : "";
+    }).filter(Boolean).join("\n\n");
+  }, [stripHtml]);
+
   // Grammar
   const [grammarErrors, setGrammarErrors] = useState<any[]>([]);
   const [correctedText, setCorrectedText] = useState("");
@@ -425,6 +435,7 @@ export default function Editor({ params }: { params: { id: string } }) {
   // changes, so these stay valid for as long as the errors are displayed.
   const grammarStartRef = useRef<number[]>([]);
   const grammarLenRef = useRef<number[]>([]);
+  const preserveGrammarForTextRef = useRef<string | null>(null);
 
   // For chunked rewrites: stores the HTML [start, end) range of the plain-text
   // chunk that was sent to /suggest, plus the type, so the Apply button can
@@ -655,7 +666,15 @@ export default function Editor({ params }: { params: { id: string } }) {
     setContent(html);
     if (autoSaveTimer.current) clearTimeout(autoSaveTimer.current);
     autoSaveTimer.current = setTimeout(() => saveContent(title, html), 500);
-    if (grammarErrorsRef.current.length > 0) { setGrammarErrors([]); setCorrectedText(""); }
+    const expectedGrammarText = preserveGrammarForTextRef.current;
+    const isApplyingGrammarFix = expectedGrammarText !== null && expectedGrammarText === stripHtml(html);
+    if (expectedGrammarText !== null) preserveGrammarForTextRef.current = null;
+    if (!isApplyingGrammarFix && grammarErrorsRef.current.length > 0) {
+      grammarStartRef.current = [];
+      grammarLenRef.current = [];
+      setGrammarErrors([]);
+      setCorrectedText("");
+    }
   };
   const stableOnChange = useCallback((html: string) => onChangeRef.current(html), []);
 
@@ -728,7 +747,7 @@ export default function Editor({ params }: { params: { id: string } }) {
     for (const err of sorted) {
       const range = plainSpanToHtml(err.offset, err.length);
       if (!range) continue;
-      updated = updated.slice(0, range[0]) + (err.suggestion || "") + updated.slice(range[1]);
+      updated = updated.slice(0, range[0]) + escapeHtml(err.suggestion || "") + updated.slice(range[1]);
     }
     grammarStartRef.current = [];
     grammarLenRef.current = [];
@@ -743,16 +762,24 @@ export default function Editor({ params }: { params: { id: string } }) {
     if (!range) return;
     const [htmlStart, htmlEnd] = range;
     const suggestion = err.suggestion || "";
-    const newContent = content.slice(0, htmlStart) + suggestion + content.slice(htmlEnd);
-
-    // The offset maps were built for the pre-edit content, so they are now stale.
-    // Drop the remaining errors (the user can re-check) rather than risk
-    // applying a shifted offset to the wrong HTML position.
-    grammarStartRef.current = [];
-    grammarLenRef.current = [];
-    setGrammarErrors([]);
-    setCorrectedText("");
+    const newContent = content.slice(0, htmlStart) + escapeHtml(suggestion) + content.slice(htmlEnd);
+    const offsetDelta = suggestion.length - err.length;
+    const remainingErrors = grammarErrors
+      .filter((_, errorIndex) => errorIndex !== index)
+      .map((remaining) => remaining.offset >= err.offset + err.length
+        ? { ...remaining, offset: remaining.offset + offsetDelta }
+        : remaining);
+    const { mapStart, mapLen } = buildPlainTextWithMap(newContent);
+    grammarStartRef.current = mapStart;
+    grammarLenRef.current = mapLen;
+    preserveGrammarForTextRef.current = stripHtml(newContent);
     applyEditorContent(newContent);
+    setGrammarErrors(remainingErrors);
+    if (remainingErrors.length === 0) {
+      grammarStartRef.current = [];
+      grammarLenRef.current = [];
+      setCorrectedText("");
+    }
   };
 
   // The rich-text editor doesn't expose plain-text selection positions cheaply,
@@ -813,18 +840,20 @@ export default function Editor({ params }: { params: { id: string } }) {
   };
 
   const handleSummarize = () => {
-    if (!stripHtml(content).trim() || !useRequest()) return;
+    const manuscriptText = getFullManuscriptText(content);
+    if (!manuscriptText || !useRequest()) return;
     setIsRunningAiTool(true); setAiToolType("summary");
-    aiSummarize.mutate({ data: { text: stripHtml(content), title } }, {
+    aiSummarize.mutate({ data: { text: manuscriptText, title } }, {
       onSuccess: (result) => { setAiToolResult(result.summary); setIsRunningAiTool(false); },
       onError: (e) => { setIsRunningAiTool(false); toast({ title: (e as any)?.error || "Summarize failed", variant: "destructive" }); }
     });
   };
 
   const handlePrologue = () => {
-    if (!stripHtml(content).trim() || !useRequest()) return;
+    const manuscriptText = getFullManuscriptText(content);
+    if (!manuscriptText || !useRequest()) return;
     setIsRunningAiTool(true); setAiToolType("prologue");
-    aiPrologue.mutate({ data: { text: stripHtml(content), title } }, {
+    aiPrologue.mutate({ data: { text: manuscriptText, title } }, {
       onSuccess: (result) => { setAiToolResult(result.prologue); setIsRunningAiTool(false); },
       onError: (e) => { setIsRunningAiTool(false); toast({ title: (e as any)?.error || "Prologue generation failed", variant: "destructive" }); }
     });
@@ -1007,6 +1036,7 @@ export default function Editor({ params }: { params: { id: string } }) {
   }, [grammarErrors, content, stripHtml]);
 
   const hasContent = content.trim().length > 0;
+  const hasManuscriptContent = hasContent || bookText.trim().length > 0;
 
   // Ref-backed stable callbacks for the sidebar handlers. Their identity never
   // changes across renders, so the desktopSidebar/mobileSidebarContent useMemo
@@ -1029,6 +1059,7 @@ export default function Editor({ params }: { params: { id: string } }) {
     setCorrectedText("");
     grammarStartRef.current = [];
     grammarLenRef.current = [];
+    preserveGrammarForTextRef.current = null;
     setChatChunkIndex(0);
     setGrammarChunkIndex(0);
     setSuggestChunkIndex(0);
@@ -1468,11 +1499,11 @@ export default function Editor({ params }: { params: { id: string } }) {
           <h3 className="font-medium text-sm mb-1">AI Document Tools</h3>
           <p className="text-xs text-muted-foreground mb-3">Analyze your full manuscript.</p>
           <div className="space-y-2">
-            <Button onClick={stableHandleSummarize} disabled={isRunningAiTool || !hasContent} className="w-full gap-2" size="sm" variant="outline">
+            <Button onClick={stableHandleSummarize} disabled={isRunningAiTool || !hasManuscriptContent} className="w-full gap-2" size="sm" variant="outline">
               {isRunningAiTool && aiToolType === "summary" ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <BookOpen className="w-3.5 h-3.5" />}
               Summarize Manuscript
             </Button>
-            <Button onClick={stableHandlePrologue} disabled={isRunningAiTool || !hasContent} className="w-full gap-2" size="sm" variant="outline">
+            <Button onClick={stableHandlePrologue} disabled={isRunningAiTool || !hasManuscriptContent} className="w-full gap-2" size="sm" variant="outline">
               {isRunningAiTool && aiToolType === "prologue" ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
               Generate Prologue
             </Button>
@@ -1588,7 +1619,7 @@ export default function Editor({ params }: { params: { id: string } }) {
 </div>
 ), [
   sidebarOpen, sidebarWidth, activeTab, isCheckingGrammar, grammarErrors, correctedText,
-  grammarChunks, safeGrammarChunkIndex, docCharCount, plainText, grammarSnippets, hasContent,
+  grammarChunks, safeGrammarChunkIndex, docCharCount, plainText, grammarSnippets, hasContent, hasManuscriptContent,
   suggestion, isSuggesting, suggestType, suggestChunks, safeSuggestChunkIndex,
   isRunningAiTool, aiToolType, aiToolResult,
   chatMessages, chatInput, isChatLoading, chatContextOpen, activeConversationId, isLoadingConversations, conversations,
@@ -1713,11 +1744,11 @@ export default function Editor({ params }: { params: { id: string } }) {
           <h3 className="font-medium text-sm mb-1">AI Document Tools</h3>
           <p className="text-xs text-muted-foreground mb-3">Analyze your full manuscript.</p>
           <div className="space-y-2">
-            <Button onClick={stableHandleSummarize} disabled={isRunningAiTool || !hasContent} className="w-full gap-2" size="sm" variant="outline">
+            <Button onClick={stableHandleSummarize} disabled={isRunningAiTool || !hasManuscriptContent} className="w-full gap-2" size="sm" variant="outline">
               {isRunningAiTool && aiToolType === "summary" ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <BookOpen className="w-3.5 h-3.5" />}
               Summarize Manuscript
             </Button>
-            <Button onClick={stableHandlePrologue} disabled={isRunningAiTool || !hasContent} className="w-full gap-2" size="sm" variant="outline">
+            <Button onClick={stableHandlePrologue} disabled={isRunningAiTool || !hasManuscriptContent} className="w-full gap-2" size="sm" variant="outline">
               {isRunningAiTool && aiToolType === "prologue" ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
               Generate Prologue
             </Button>
@@ -1796,7 +1827,7 @@ export default function Editor({ params }: { params: { id: string } }) {
 </div>
 ), [
   activeTab, isCheckingGrammar, grammarErrors, correctedText,
-  grammarChunks, safeGrammarChunkIndex, docCharCount, plainText, hasContent,
+  grammarChunks, safeGrammarChunkIndex, docCharCount, plainText, hasContent, hasManuscriptContent,
   suggestion, isSuggesting, suggestType, suggestChunks, safeSuggestChunkIndex,
   isRunningAiTool, aiToolType, aiToolResult,
   chatMessages, chatInput, isChatLoading, chatContextOpen,

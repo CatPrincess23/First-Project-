@@ -1145,6 +1145,56 @@ CRITICAL RULES — you MUST follow these:
   }
 });
 
+const MANUSCRIPT_ANALYSIS_CHUNK_CHARS = 48000;
+
+function splitManuscript(text: string): string[] {
+  const sections: string[] = [];
+  let start = 0;
+  while (start < text.length) {
+    let end = Math.min(text.length, start + MANUSCRIPT_ANALYSIS_CHUNK_CHARS);
+    if (end < text.length) {
+      const paragraphEnd = text.lastIndexOf("\n\n", end);
+      if (paragraphEnd > start + MANUSCRIPT_ANALYSIS_CHUNK_CHARS / 2) end = paragraphEnd;
+    }
+    const section = text.slice(start, end).trim();
+    if (section) sections.push(section);
+    start = end;
+  }
+  return sections;
+}
+
+async function summarizeManuscriptSections(
+  config: AiConfig,
+  sections: string[],
+  title: string | null | undefined,
+  purpose: "summary" | "prologue",
+): Promise<string> {
+  const notes: string[] = [];
+  const sectionPrompt = purpose === "summary"
+    ? "Create compact reference notes for this manuscript section. Preserve character names and relationships, important events and their order, motivations, conflicts, setting, themes, and any unresolved plot threads. Do not invent details. These notes will be combined with notes from every other section."
+    : "Create compact reference notes for this manuscript section to guide a prologue for the complete story. Preserve character names, relationships, setting, tone, central conflict, and relevant backstory. Note what should be hinted at without spoiling later events. Do not invent details. These notes will be combined with notes from every other section.";
+
+  // Keep a small number of requests in flight so a long book fits provider
+  // context limits without sending dozens of requests at once.
+  for (let start = 0; start < sections.length; start += 3) {
+    const batch = sections.slice(start, start + 3);
+    const completions = await Promise.all(batch.map((section, batchIndex) => config.client.chat.completions.create({
+      model: config.model,
+      temperature: 0,
+      messages: [
+        { role: "system", content: sectionPrompt },
+        { role: "user", content: `Manuscript${title ? ` titled "${title}"` : ""}; section ${start + batchIndex + 1} of ${sections.length}:\n\n${section}` },
+      ],
+      max_completion_tokens: 400,
+    })));
+    for (const completion of completions) {
+      await trackTokens(config.userId, completion);
+      notes.push(completion.choices[0]?.message?.content?.trim() || "");
+    }
+  }
+  return notes.filter(Boolean).map((note, index) => `Section ${index + 1}:\n${note}`).join("\n\n");
+}
+
 // POST /api/ai/summarize
 router.post("/summarize", async (req, res) => {
   const config = await resolveAiConfig(req, res);
@@ -1152,13 +1202,19 @@ router.post("/summarize", async (req, res) => {
   const parse = AiSummarizeBody.safeParse(req.body);
   if (!parse.success) { res.status(400).json({ error: "Invalid input" }); return; }
   const { text, title } = parse.data;
+  const sections = splitManuscript(text);
+  const referenceNotes = sections.length > 1
+    ? await summarizeManuscriptSections(config, sections, title, "summary")
+    : null;
   const completion = await config.client.chat.completions.create({
     model: config.model,
     messages: [
-      { role: "system", content: "You are a literary assistant specializing in book and manuscript summaries. Create clear, engaging summaries that capture the essence of the work." },
-      { role: "user", content: `Please provide a concise summary of the following manuscript${title ? ` titled "${title}"` : ""}. Identify key themes, plot points, characters, and the overall arc:\n\n${text.slice(0, 8000)}` },
+      { role: "system", content: "You are a literary assistant specializing in book and manuscript summaries. Create a coherent summary of the entire work, capturing its story arc, key characters and relationships, major events, themes, and ending without inventing details." },
+      { role: "user", content: referenceNotes
+        ? `Write a cohesive summary of the entire manuscript${title ? ` titled "${title}"` : ""} using the notes below from every section, in order. Reconcile recurring characters and plot threads across sections.\n\n${referenceNotes}`
+        : `Please provide a concise summary of the following complete manuscript${title ? ` titled "${title}"` : ""}. Identify key themes, plot points, characters, and the overall arc:\n\n${text}` },
     ],
-    max_completion_tokens: 600,
+    max_completion_tokens: 1000,
   });
   trackTokens(config.userId, completion);
   res.json({ summary: completion.choices[0]?.message?.content?.trim() || "" });
@@ -1171,13 +1227,19 @@ router.post("/prologue", async (req, res) => {
   const parse = AiGeneratePrologueBody.safeParse(req.body);
   if (!parse.success) { res.status(400).json({ error: "Invalid input" }); return; }
   const { text, title } = parse.data;
+  const sections = splitManuscript(text);
+  const referenceNotes = sections.length > 1
+    ? await summarizeManuscriptSections(config, sections, title, "prologue")
+    : null;
   const completion = await config.client.chat.completions.create({
     model: config.model,
     messages: [
-      { role: "system", content: "You are a master storyteller and author. Write compelling prologues that hook readers immediately and set the tone for the story." },
-      { role: "user", content: `Based on the following manuscript content${title ? ` from a book titled "${title}"` : ""}, write a captivating prologue that sets the stage for the story. The prologue should be mysterious, atmospheric, and draw readers in. Write it as actual narrative prose:\n\n${text.slice(0, 6000)}` },
+      { role: "system", content: "You are a master storyteller and author. Write a compelling prologue informed by the complete manuscript. Establish the story's setting, tone, protagonist, and central stakes while preserving the author's voice and avoiding spoilers for later events." },
+      { role: "user", content: referenceNotes
+        ? `Using the following notes from every section of the manuscript${title ? ` titled "${title}"` : ""}, write a captivating prologue that fits the full story. The notes are ordered from beginning to end; use them to understand the whole arc, but do not reveal later twists or endings. Write actual narrative prose.\n\n${referenceNotes}`
+        : `Based on the following complete manuscript${title ? ` titled "${title}"` : ""}, write a captivating prologue that sets the stage for the story. The prologue should be atmospheric and draw readers in, while avoiding spoilers for later events. Write it as actual narrative prose:\n\n${text}` },
     ],
-    max_completion_tokens: 800,
+    max_completion_tokens: 1000,
   });
   trackTokens(config.userId, completion);
   res.json({ prologue: completion.choices[0]?.message?.content?.trim() || "" });
