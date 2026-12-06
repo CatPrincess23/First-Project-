@@ -126048,6 +126048,7 @@ function wordDiff(original, corrected) {
       k++;
       continue;
     }
+    const operationStart = k;
     const origWords = [];
     const corrWords = [];
     let blockStart = original.length;
@@ -126064,8 +126065,25 @@ function wordDiff(original, corrected) {
       }
       k++;
     }
+    if (origWords.length === 0 && corrWords.length > 0) {
+      const nextMatch = ops[k];
+      const previousMatch = ops[operationStart - 1];
+      if (nextMatch?.op === "match") {
+        const w = oWords[nextMatch.oi];
+        blockStart = Math.min(blockStart, w.offset);
+        blockEnd = Math.max(blockEnd, w.offset + w.text.length);
+        origWords.push(w.text);
+        corrWords.push(cWords[nextMatch.ci]);
+        k++;
+      } else if (previousMatch?.op === "match") {
+        const w = oWords[previousMatch.oi];
+        blockStart = Math.min(blockStart, w.offset);
+        blockEnd = Math.max(blockEnd, w.offset + w.text.length);
+        origWords.unshift(w.text);
+        corrWords.unshift(cWords[previousMatch.ci]);
+      }
+    }
     if (origWords.length === 0) continue;
-    if (corrWords.length === 0 || corrWords.length < origWords.length) continue;
     const errSpan = original.slice(blockStart, blockEnd);
     const corrStr = corrWords.join(" ");
     const origStr = origWords.join(" ");
@@ -126091,47 +126109,22 @@ router4.post("/grammar", async (req, res, next) => {
     const { text: text2 } = parse4.data;
     const GRAMMAR_CAP = 2e4;
     const cappedText = text2.length > GRAMMAR_CAP ? text2.slice(0, GRAMMAR_CAP) : text2;
-    const scanCompletion = await config2.client.chat.completions.create({
-      model: config2.model,
-      temperature: 0,
-      messages: [
-        {
-          role: "system",
-          content: `You are a proofreader. Scan for errors in spelling, grammar, punctuation, capitalization, and style. Reply with ONLY "YES" if there are errors or improvements to make, or "NO" if the text is fine as-is. Do not provide any other response.`
-        },
-        { role: "user", content: cappedText }
-      ],
-      max_completion_tokens: 5
-    });
-    trackTokens(config2.userId, scanCompletion);
-    const scanResult = (scanCompletion.choices[0]?.message?.content || "").trim().toUpperCase();
-    if (scanResult === "NO") {
-      res.json({ errors: [], correctedText: text2 });
-      return;
-    }
     const fixCompletion = await config2.client.chat.completions.create({
       model: config2.model,
       temperature: 0.1,
       messages: [
         {
           role: "system",
-          content: `You are a proofreader and style editor. Fix errors and improve readability, but NEVER remove or shorten text.
+          content: `You are a careful proofreader. Review every sentence for spelling, grammar, punctuation, capitalization, and clear usage errors. Make the smallest changes needed to fix actual errors. Preserve the writer's meaning, voice, and all correct text; do not rewrite for personal preference or add stylistic flourishes.
 
 Fix these types:
 1. **Spelling**: Typos, misspelled words, incorrect homophones (their/there/they're, your/you're, its/it's, to/too/two, etc.)
 2. **Grammar**: Subject-verb agreement, verb tense consistency, pronoun agreement, article usage (a/an/the), pluralization
 3. **Punctuation**: Missing or incorrect commas, periods, apostrophes, quotation marks, semicolons, colons, dashes
 4. **Capitalization**: Sentence starts, proper nouns, titles
-5. **Style**: Improve word choice and flow to make the text read better, WITHOUT removing or shortening anything.
+5. **Usage**: Correct awkward or incorrect wording only when it is clearly an error; leave valid stylistic choices alone.
 
-CRITICAL \u2014 NEVER DO THESE:
-- Never delete, remove, or cut any words, phrases, or sentences \u2014 even a single word.
-- Never replace a phrase with a shorter one or fewer words.
-- Never shorten or condense anything.
-- Every correction must keep the same number of words or add words \u2014 never remove them.
-- Style improvements must preserve the original meaning and length.
-
-If a word or phrase has no error, leave it exactly as-is. When in doubt, leave it unchanged.
+Correcting an error may require adding, changing, or removing a word. Do so when needed, while keeping the intended meaning. If there are no errors, return the text exactly as provided. When unsure whether wording is an error or a style choice, leave it unchanged.
 
 Return ONLY the corrected text. No explanations, no commentary, no markdown. If no errors, return the text exactly as provided.`
         },
@@ -126624,6 +126617,46 @@ ${attributes || "(no specific attributes provided \u2014 create a generic fantas
     }
   }
 });
+var MANUSCRIPT_ANALYSIS_CHUNK_CHARS = 48e3;
+function splitManuscript(text2) {
+  const sections = [];
+  let start = 0;
+  while (start < text2.length) {
+    let end = Math.min(text2.length, start + MANUSCRIPT_ANALYSIS_CHUNK_CHARS);
+    if (end < text2.length) {
+      const paragraphEnd = text2.lastIndexOf("\n\n", end);
+      if (paragraphEnd > start + MANUSCRIPT_ANALYSIS_CHUNK_CHARS / 2) end = paragraphEnd;
+    }
+    const section = text2.slice(start, end).trim();
+    if (section) sections.push(section);
+    start = end;
+  }
+  return sections;
+}
+async function summarizeManuscriptSections(config2, sections, title, purpose) {
+  const notes = [];
+  const sectionPrompt = purpose === "summary" ? "Create compact reference notes for this manuscript section. Preserve character names and relationships, important events and their order, motivations, conflicts, setting, themes, and any unresolved plot threads. Do not invent details. These notes will be combined with notes from every other section." : "Create compact reference notes for this manuscript section to guide a prologue for the complete story. Preserve character names, relationships, setting, tone, central conflict, and relevant backstory. Note what should be hinted at without spoiling later events. Do not invent details. These notes will be combined with notes from every other section.";
+  for (let start = 0; start < sections.length; start += 3) {
+    const batch = sections.slice(start, start + 3);
+    const completions = await Promise.all(batch.map((section, batchIndex) => config2.client.chat.completions.create({
+      model: config2.model,
+      temperature: 0,
+      messages: [
+        { role: "system", content: sectionPrompt },
+        { role: "user", content: `Manuscript${title ? ` titled "${title}"` : ""}; section ${start + batchIndex + 1} of ${sections.length}:
+
+${section}` }
+      ],
+      max_completion_tokens: 400
+    })));
+    for (const completion of completions) {
+      await trackTokens(config2.userId, completion);
+      notes.push(completion.choices[0]?.message?.content?.trim() || "");
+    }
+  }
+  return notes.filter(Boolean).map((note, index) => `Section ${index + 1}:
+${note}`).join("\n\n");
+}
 router4.post("/summarize", async (req, res) => {
   const config2 = await resolveAiConfig(req, res);
   if (!config2) return;
@@ -126633,15 +126666,19 @@ router4.post("/summarize", async (req, res) => {
     return;
   }
   const { text: text2, title } = parse4.data;
+  const sections = splitManuscript(text2);
+  const referenceNotes = sections.length > 1 ? await summarizeManuscriptSections(config2, sections, title, "summary") : null;
   const completion = await config2.client.chat.completions.create({
     model: config2.model,
     messages: [
-      { role: "system", content: "You are a literary assistant specializing in book and manuscript summaries. Create clear, engaging summaries that capture the essence of the work." },
-      { role: "user", content: `Please provide a concise summary of the following manuscript${title ? ` titled "${title}"` : ""}. Identify key themes, plot points, characters, and the overall arc:
+      { role: "system", content: "You are a literary assistant specializing in book and manuscript summaries. Create a coherent summary of the entire work, capturing its story arc, key characters and relationships, major events, themes, and ending without inventing details." },
+      { role: "user", content: referenceNotes ? `Write a cohesive summary of the entire manuscript${title ? ` titled "${title}"` : ""} using the notes below from every section, in order. Reconcile recurring characters and plot threads across sections.
 
-${text2.slice(0, 8e3)}` }
+${referenceNotes}` : `Please provide a concise summary of the following complete manuscript${title ? ` titled "${title}"` : ""}. Identify key themes, plot points, characters, and the overall arc:
+
+${text2}` }
     ],
-    max_completion_tokens: 600
+    max_completion_tokens: 1e3
   });
   trackTokens(config2.userId, completion);
   res.json({ summary: completion.choices[0]?.message?.content?.trim() || "" });
@@ -126655,15 +126692,19 @@ router4.post("/prologue", async (req, res) => {
     return;
   }
   const { text: text2, title } = parse4.data;
+  const sections = splitManuscript(text2);
+  const referenceNotes = sections.length > 1 ? await summarizeManuscriptSections(config2, sections, title, "prologue") : null;
   const completion = await config2.client.chat.completions.create({
     model: config2.model,
     messages: [
-      { role: "system", content: "You are a master storyteller and author. Write compelling prologues that hook readers immediately and set the tone for the story." },
-      { role: "user", content: `Based on the following manuscript content${title ? ` from a book titled "${title}"` : ""}, write a captivating prologue that sets the stage for the story. The prologue should be mysterious, atmospheric, and draw readers in. Write it as actual narrative prose:
+      { role: "system", content: "You are a master storyteller and author. Write a compelling prologue informed by the complete manuscript. Establish the story's setting, tone, protagonist, and central stakes while preserving the author's voice and avoiding spoilers for later events." },
+      { role: "user", content: referenceNotes ? `Using the following notes from every section of the manuscript${title ? ` titled "${title}"` : ""}, write a captivating prologue that fits the full story. The notes are ordered from beginning to end; use them to understand the whole arc, but do not reveal later twists or endings. Write actual narrative prose.
 
-${text2.slice(0, 6e3)}` }
+${referenceNotes}` : `Based on the following complete manuscript${title ? ` titled "${title}"` : ""}, write a captivating prologue that sets the stage for the story. The prologue should be atmospheric and draw readers in, while avoiding spoilers for later events. Write it as actual narrative prose:
+
+${text2}` }
     ],
-    max_completion_tokens: 800
+    max_completion_tokens: 1e3
   });
   trackTokens(config2.userId, completion);
   res.json({ prologue: completion.choices[0]?.message?.content?.trim() || "" });
