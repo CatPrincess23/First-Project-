@@ -623,39 +623,59 @@ router.post("/grammar", async (req, res, next) => {
     const GRAMMAR_CAP = 20000;
     const cappedText = text.length > GRAMMAR_CAP ? text.slice(0, GRAMMAR_CAP) : text;
 
-    // Always run the full proofreading pass. A separate yes/no pre-scan can
-    // miss real issues and prevent the correction pass from seeing the text.
+    const fixPrompt = `You are a careful proofreader. Read every sentence in order and correct all objective spelling, grammar, punctuation, capitalization, and usage errors you find. Do not stop after the first correction. Preserve the writer's meaning, voice, and correct wording; do not make subjective style rewrites.
+
+Check spelling and homophones, subject-verb agreement, verb tense, pronoun agreement, articles, pluralization, sentence boundaries, apostrophes, and punctuation. Correct an error even if doing so requires adding, changing, or removing words. When wording is correct but stylistically unusual, leave it unchanged.
+
+Return the complete corrected text only. If there are no objective errors, return the input exactly as provided.`;
+    const auditPrompt = `Independently proofread the complete text below sentence by sentence. Treat this as a fresh review: assume a previous pass may have missed errors. Look carefully for misspellings and homophones, agreement, tense, articles, missing or repeated words, capitalization, and punctuation. Correct every clear error while preserving the author's meaning and voice. Do not make stylistic rewrites.
+
+Return the complete corrected text only. If the text is already correct, return it exactly as provided.`;
+    const maxCompletionTokens = Math.min(12000, Math.ceil(cappedText.length / 3) + 1000);
+
     const fixCompletion = await config.client.chat.completions.create({
       model: config.model,
-      temperature: 0.1,
+      temperature: 0,
       messages: [
-        {
-          role: "system",
-          content: `You are a careful proofreader. Review every sentence for spelling, grammar, punctuation, capitalization, and clear usage errors. Make the smallest changes needed to fix actual errors. Preserve the writer's meaning, voice, and all correct text; do not rewrite for personal preference or add stylistic flourishes.
-
-Fix these types:
-1. **Spelling**: Typos, misspelled words, incorrect homophones (their/there/they're, your/you're, its/it's, to/too/two, etc.)
-2. **Grammar**: Subject-verb agreement, verb tense consistency, pronoun agreement, article usage (a/an/the), pluralization
-3. **Punctuation**: Missing or incorrect commas, periods, apostrophes, quotation marks, semicolons, colons, dashes
-4. **Capitalization**: Sentence starts, proper nouns, titles
-5. **Usage**: Correct awkward or incorrect wording only when it is clearly an error; leave valid stylistic choices alone.
-
-Correcting an error may require adding, changing, or removing a word. Do so when needed, while keeping the intended meaning. If there are no errors, return the text exactly as provided. When unsure whether wording is an error or a style choice, leave it unchanged.
-
-Return ONLY the corrected text. No explanations, no commentary, no markdown. If no errors, return the text exactly as provided.`,
-        },
+        { role: "system", content: fixPrompt },
         { role: "user", content: cappedText },
       ],
       // The corrected text is about as long as the input (~4 chars per token),
       // plus headroom for reasoning models. A fixed 2000 cut long chunks short.
-      max_completion_tokens: Math.min(12000, Math.ceil(cappedText.length / 3) + 1000),
+      max_completion_tokens: maxCompletionTokens,
     });
     trackTokens(config.userId, fixCompletion);
-    const corrected = fixCompletion.choices[0]?.message?.content?.trim() || cappedText.trim();
+    let corrected = fixCompletion.choices[0]?.message?.content?.trim();
+    if (!corrected || fixCompletion.choices[0]?.finish_reason === "length") {
+      res.status(502).json({ error: "Grammar check could not finish this section. Please retry or select a smaller section." });
+      return;
+    }
 
-    if (corrected === cappedText.trim()) { res.json({ errors: [], correctedText: text }); return; }
+    let errors = wordDiff(cappedText, corrected);
+    if (errors.length === 0) {
+      // Never treat a missing/empty model response as a clean result. When the
+      // first proofread finds no changes, run a differently framed review to
+      // catch obvious errors the correction pass may have overlooked.
+      const auditCompletion = await config.client.chat.completions.create({
+        model: config.model,
+        temperature: 0,
+        messages: [
+          { role: "system", content: auditPrompt },
+          { role: "user", content: cappedText },
+        ],
+        max_completion_tokens: maxCompletionTokens,
+      });
+      trackTokens(config.userId, auditCompletion);
+      const audited = auditCompletion.choices[0]?.message?.content?.trim();
+      if (!audited || auditCompletion.choices[0]?.finish_reason === "length") {
+        res.status(502).json({ error: "Grammar check could not finish this section. Please retry or select a smaller section." });
+        return;
+      }
+      corrected = audited;
+      errors = wordDiff(cappedText, corrected);
+    }
 
-    const errors = wordDiff(cappedText, corrected);
+    if (errors.length === 0) { res.json({ errors: [], correctedText: text }); return; }
     res.json({ errors, correctedText: corrected });
   } catch (err: any) {
     logger.error({ err }, "grammar check failed");
