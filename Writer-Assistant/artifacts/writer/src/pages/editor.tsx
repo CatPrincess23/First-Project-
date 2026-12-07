@@ -484,7 +484,6 @@ export default function Editor({ params }: { params: { id: string } }) {
   // What the chat AI reads: "chapter" = only the active chapter's canvas, or
   // "book" = the whole manuscript (in 16K-char chunks the user picks between).
   const [chatScanMode, setChatScanMode] = useState<"chapter" | "book">("chapter");
-  const [grammarChunkIndex, setGrammarChunkIndex] = useState(0);
   const [suggestChunkIndex, setSuggestChunkIndex] = useState(0);
   const [conversations, setConversations] = useState<any[]>([]);
   const [activeConversationId, setActiveConversationId] = useState<number | null>(null);
@@ -712,29 +711,30 @@ export default function Editor({ params }: { params: { id: string } }) {
     return () => window.removeEventListener("keydown", handler);
   }, [saveContent]);
 
-  const handleGrammarCheck = () => {
+  const handleGrammarCheck = async () => {
     const { text, mapStart, mapLen } = buildPlainTextWithMap(content);
     if (!text.trim() || !useRequest()) return;
-    // Cache the maps (covering the FULL plain text) so returned offsets can be
-    // translated back into HTML later. Then slice just the selected chunk and
-    // remember its start offset — the AI returns offsets relative to the chunk,
-    // so we add chunkStart back when storing errors.
+    // Cache the full chapter's maps, then scan every bounded chunk so a clean
+    // result means the whole active chapter was checked.
     grammarStartRef.current = mapStart;
     grammarLenRef.current = mapLen;
-    const chunkStart = safeGrammarChunkIndex * GRAMMAR_CAP;
-    const chunkEnd = Math.min(text.length, chunkStart + GRAMMAR_CAP);
-    const chunkText = text.slice(chunkStart, chunkEnd);
-    if (!chunkText.trim()) return;
+    setGrammarErrors([]);
+    setCorrectedText("");
     setIsCheckingGrammar(true);
-    aiGrammar.mutate({ data: { text: chunkText } }, {
-      onSuccess: (result) => {
-        const shifted = result.errors.map((e: any) => ({ ...e, offset: (e.offset || 0) + chunkStart }));
-        setGrammarErrors(shifted);
-        setCorrectedText(result.correctedText);
-        setIsCheckingGrammar(false);
-      },
-      onError: (e) => { setIsCheckingGrammar(false); toast({ title: (e as any)?.status === 429 ? "Daily AI limit reached — the free tier resets every 24 hours. Please try again tomorrow." : "Grammar check failed", variant: "destructive" }); }
-    });
+    try {
+      const combinedErrors: any[] = [];
+      for (let chunkStart = 0; chunkStart < text.length; chunkStart += GRAMMAR_CAP) {
+        const chunkText = text.slice(chunkStart, Math.min(text.length, chunkStart + GRAMMAR_CAP));
+        const result = await aiGrammar.mutateAsync({ data: { text: chunkText } });
+        combinedErrors.push(...result.errors.map((e: any) => ({ ...e, offset: (e.offset || 0) + chunkStart })));
+      }
+      setGrammarErrors(combinedErrors);
+      setCorrectedText(text);
+    } catch (e) {
+      toast({ title: (e as any)?.status === 429 ? "Daily AI limit reached — the free tier resets every 24 hours. Please try again tomorrow." : "Grammar check failed", variant: "destructive" });
+    } finally {
+      setIsCheckingGrammar(false);
+    }
   };
 
   const handleApplyGrammar = () => {
@@ -1001,7 +1001,7 @@ export default function Editor({ params }: { params: { id: string } }) {
   const GRAMMAR_CAP = 20000;
   const SUGGEST_CAP = 8000;
   const deferredContent = useDeferredValue(content);
-  const { wordCount, docCharCount, plainText, bookText, bookWords, chatChunks, grammarChunks, suggestChunks } = useMemo(() => {
+  const { wordCount, docCharCount, plainText, bookText, bookWords, chatChunks, suggestChunks } = useMemo(() => {
     const text = stripHtml(deferredContent).trim();
     // Chat scans the WHOLE manuscript (all chapters), not just the active one.
     const book = stripHtml(rebuildFullContent(deferredContent)).trim();
@@ -1013,7 +1013,6 @@ export default function Editor({ params }: { params: { id: string } }) {
       bookText: book,
       bookWords: book ? book.split(/\s+/).length : 0,
       chatChunks: Math.max(1, Math.ceil(book.length / DOC_CONTEXT_CAP)),
-      grammarChunks: Math.max(1, Math.ceil(charCount / GRAMMAR_CAP)),
       suggestChunks: Math.max(1, Math.ceil(charCount / SUGGEST_CAP)),
     };
   }, [deferredContent, stripHtml, rebuildFullContent]);
@@ -1024,7 +1023,6 @@ export default function Editor({ params }: { params: { id: string } }) {
   const chapterTruncated = plainText.length > DOC_CONTEXT_CAP;
   const chapterChatChunks = Math.max(1, Math.ceil(plainText.length / DOC_CONTEXT_CAP));
   const safeChapterChunkIndex = Math.min(chatChunkIndex, chapterChatChunks - 1);
-  const safeGrammarChunkIndex = Math.min(grammarChunkIndex, grammarChunks - 1);
   const safeSuggestChunkIndex = Math.min(suggestChunkIndex, suggestChunks - 1);
 
   const grammarSnippets = useMemo(() => {
@@ -1061,7 +1059,6 @@ export default function Editor({ params }: { params: { id: string } }) {
     grammarLenRef.current = [];
     preserveGrammarForTextRef.current = null;
     setChatChunkIndex(0);
-    setGrammarChunkIndex(0);
     setSuggestChunkIndex(0);
   }, []);
 
@@ -1425,15 +1422,15 @@ export default function Editor({ params }: { params: { id: string } }) {
           <h3 className="font-medium text-sm mb-1">Grammar & Style</h3>
           <p className="text-xs text-muted-foreground mb-3">Check your writing for errors and improvements.</p>
           <ChapterPicker chapters={chapters} activeId={activeChapterId} onChange={stableSwitchChapter} />
-          <ChunkSelector label={`Chapter too long for one pass — grammar checks the first ${(GRAMMAR_CAP / 1000).toFixed(0)}K chars at a time. Pick which section:`} chunkIndex={safeGrammarChunkIndex} totalChunks={grammarChunks} chunkSize={GRAMMAR_CAP} docLength={docCharCount} plainText={plainText} onChange={setGrammarChunkIndex} />
           <Button onClick={stableHandleGrammarCheck} disabled={isCheckingGrammar || !hasContent} className="w-full gap-2" size="sm">
             {isCheckingGrammar ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle className="w-3.5 h-3.5" />}
-            {isCheckingGrammar ? "Checking..." : grammarChunks > 1 ? `Check Part ${safeGrammarChunkIndex + 1}` : "Check Document"}
+            {isCheckingGrammar ? "Checking chapter..." : "Check Chapter"}
           </Button>
+          <p className="text-xs text-muted-foreground">Checks every section of the selected chapter.</p>
         </div>
         {grammarErrors.length > 0 && (
                   <div className="space-y-3">
-                    <p className="text-xs font-medium text-muted-foreground">{grammarErrors.length} issue{grammarErrors.length !== 1 ? "s" : ""} found</p>
+                    <p className="text-xs font-medium text-muted-foreground">{grammarErrors.length} issue{grammarErrors.length !== 1 ? "s" : ""} found in this chapter</p>
                     {grammarErrors.map((err, i) => {
                       const errSnippet = grammarSnippets[i] || err.message || "";
                       return (
@@ -1467,7 +1464,7 @@ export default function Editor({ params }: { params: { id: string } }) {
                     {correctedText && <Button onClick={stableHandleApplyGrammar} className="w-full gap-1.5" size="sm">Apply All {grammarErrors.length} Correction{grammarErrors.length !== 1 ? "s" : ""}</Button>}
                   </div>
                 )}
-        {correctedText && grammarErrors.length === 0 && <p className="text-sm text-muted-foreground text-center py-6">✓ No issues found</p>}
+        {correctedText && grammarErrors.length === 0 && <p className="text-sm text-muted-foreground text-center py-6">✓ No issues found in this chapter</p>}
       </TabsContent>
       <TabsContent value="suggest" className="p-4 m-0 space-y-4 h-full overflow-y-auto">
         <div>
@@ -1619,7 +1616,7 @@ export default function Editor({ params }: { params: { id: string } }) {
 </div>
 ), [
   sidebarOpen, sidebarWidth, activeTab, isCheckingGrammar, grammarErrors, correctedText,
-  grammarChunks, safeGrammarChunkIndex, docCharCount, plainText, grammarSnippets, hasContent, hasManuscriptContent,
+  docCharCount, plainText, grammarSnippets, hasContent, hasManuscriptContent,
   suggestion, isSuggesting, suggestType, suggestChunks, safeSuggestChunkIndex,
   isRunningAiTool, aiToolType, aiToolResult,
   chatMessages, chatInput, isChatLoading, chatContextOpen, activeConversationId, isLoadingConversations, conversations,
@@ -1706,13 +1703,13 @@ export default function Editor({ params }: { params: { id: string } }) {
           <h3 className="font-medium text-sm mb-1">Grammar & Style</h3>
           <p className="text-xs text-muted-foreground mb-3">Check your writing for errors and improvements.</p>
           <ChapterPicker chapters={chapters} activeId={activeChapterId} onChange={stableSwitchChapter} />
-          <ChunkSelector label={`Grammar checks the first ${(GRAMMAR_CAP / 1000).toFixed(0)}K chars at a time. Pick which section:`} chunkIndex={safeGrammarChunkIndex} totalChunks={grammarChunks} chunkSize={GRAMMAR_CAP} docLength={docCharCount} plainText={plainText} onChange={setGrammarChunkIndex} />
           <Button onClick={stableHandleGrammarCheck} disabled={isCheckingGrammar || !hasContent} className="w-full gap-2" size="sm">
             {isCheckingGrammar ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle className="w-3.5 h-3.5" />}
-            {isCheckingGrammar ? "Checking..." : grammarChunks > 1 ? `Check Part ${safeGrammarChunkIndex + 1}` : "Check Document"}
+            {isCheckingGrammar ? "Checking chapter..." : "Check Chapter"}
           </Button>
+          <p className="text-xs text-muted-foreground">Checks every section of the selected chapter.</p>
         </div>
-        {grammarErrors.length === 0 && correctedText && <p className="text-sm text-muted-foreground text-center py-6">✓ No issues found</p>}
+        {grammarErrors.length === 0 && correctedText && <p className="text-sm text-muted-foreground text-center py-6">✓ No issues found in this chapter</p>}
       </TabsContent>
       <TabsContent value="suggest" className="p-4 m-0 space-y-4 h-full overflow-y-auto">
         <div>
@@ -1827,7 +1824,7 @@ export default function Editor({ params }: { params: { id: string } }) {
 </div>
 ), [
   activeTab, isCheckingGrammar, grammarErrors, correctedText,
-  grammarChunks, safeGrammarChunkIndex, docCharCount, plainText, hasContent, hasManuscriptContent,
+  docCharCount, plainText, hasContent, hasManuscriptContent,
   suggestion, isSuggesting, suggestType, suggestChunks, safeSuggestChunkIndex,
   isRunningAiTool, aiToolType, aiToolResult,
   chatMessages, chatInput, isChatLoading, chatContextOpen,
