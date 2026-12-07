@@ -1059,7 +1059,6 @@ export default function Editor({ params }: { params: { id: string } }) {
     grammarLenRef.current = [];
     preserveGrammarForTextRef.current = null;
     setChatChunkIndex(0);
-    setGrammarChunkIndex(0);
     setSuggestChunkIndex(0);
   }, []);
 
